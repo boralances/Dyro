@@ -1,0 +1,40 @@
+import std::env
+
+fn main():
+    args = std::env::args()
+    if args.len() > 1:
+        report(args[1])
+    else:
+        report("bolt 4,cap 3,bolt -2,cap -5,seal 7")
+
+fn report(input: str):
+    stock: Map[str, int] = {}
+    order: list[str] = []
+    rejected = 0
+    for change in input.split(","):
+        parts = change.trim().to_lower().split(" ").filter(|s| s.len() > 0)
+        if parts.len() == 2:
+            key = parts[0]
+            match parts[1].parse_int():
+                Ok(delta):
+                    previous = 0
+                    match stock.get(key):
+                        Some(qty):
+                            previous = qty
+                        None:
+                            pass
+                    if delta >= -previous and delta <= 9223372036854775807 - previous:
+                        if not stock.contains_key(key):
+                            order.push(key.trim())
+                        stock.insert(key, previous + delta)
+                    else:
+                        rejected += 1
+                Err(message):
+                    rejected += 1
+        else:
+            rejected += 1
+    for key in order:
+        print(key)
+        print(stock[key])
+    print("Rejected changes")
+    print(rejected)

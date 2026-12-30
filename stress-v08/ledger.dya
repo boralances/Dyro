@@ -1,0 +1,78 @@
+use std::web;
+
+state draft: str = "";
+state charges: list<int> = [];
+state total: int = 0;
+state notice: str = "Enter an amount in cents";
+
+style {
+  "body {background:#102132;color:#eef6eb;font:18px system-ui;max-width:34rem;margin:8vh auto;padding:1rem}"
+  "button,input {padding:.8rem;border:0;border-radius:.5rem;margin:.3rem}"
+  "button {background:#95edbc;color:#102132;cursor:pointer}"
+}
+
+fn edit(value: ref str) -> void !dom {
+  draft = value;
+}
+
+fn record() -> void !dom {
+  match (ref draft.trim().parse_int()) {
+    Ok(amount: ref int) => {
+      if ((amount > 0)) {
+        push(mutref charges, own amount);
+        total += amount;
+        draft = "";
+        notice = "Saved";
+        std::web::log(ref "Expense added");
+      } else {
+        notice = "Amount must be positive";
+      }
+    }
+    Err(msg: ref str) => {
+      notice = "Use whole cents";
+    }
+  }
+}
+
+fn reset() -> void !dom {
+  charges = [];
+  total = 0;
+  notice = "Cleared";
+}
+
+view app() !dom {
+  el main() {
+    el h1() {
+      text("Pocket ledger");
+    }
+    el form(on_submit=record) {
+      el input(value=draft, placeholder="Cents", on_input=edit) {}
+      el button(type="submit") {
+        text("Record");
+      }
+    }
+    el p() {
+      text(notice);
+    }
+    if ((total > 0)) {
+      el h2() {
+        text("Total in cents: ");
+        text(total);
+      }
+      el ol() {
+        for (amount: ref int in charges) {
+          el li() {
+            text(amount);
+          }
+        }
+      }
+      el button(on_click=reset) {
+        text("Clear ledger");
+      }
+    } else {
+      el p() {
+        text("No expenses yet");
+      }
+    }
+  }
+}

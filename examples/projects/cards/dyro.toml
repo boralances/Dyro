@@ -1,0 +1,7 @@
+[package]
+name = "cards"
+version = "0.1.0"
+entry = "src/main.dyh"
+target = "wasm"
+
+[dependencies]

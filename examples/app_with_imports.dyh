@@ -1,0 +1,33 @@
+import math
+
+enum Shape:
+    Point
+    Circle(int)
+    Rect(int, int)
+
+fn area_approx(s: Shape) -> int:
+    match s:
+        Shape::Point:
+            return 0
+        Shape::Circle(r):
+            return 3 * r * r
+        Shape::Rect(w, h):
+            return w * h
+
+fn main():
+    res = math::safe_div(20, 4)
+    match res:
+        Ok(val):
+            print(val)
+        Err(e):
+            print(e)
+
+    opt = math::find_positive([-2, 0, 7, 9])
+    match opt:
+        Some(v):
+            print(v)
+        None:
+            print(0)
+
+    r = Shape::Rect(3, 4)
+    print(area_approx(r))

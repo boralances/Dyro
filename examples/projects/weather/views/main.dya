@@ -1,0 +1,71 @@
+use std::env;
+
+fn main() -> void !io {
+  let args: list<str> = std::env::args();
+  if ((args.len() > 1)) {
+    report(ref args[1]);
+  } else {
+    report(ref "7, 5,bad,14,7,9,11");
+  }
+}
+
+fn median(values: ref list<int>) -> Option<int> !pure {
+  let size: int = values.len();
+  if ((size == 0)) {
+    return None<int>;
+  }
+  mut sorted: list<int> = [];
+  for (item: ref int in values) {
+    mut pos: int = sorted.len();
+    sorted.push(own item);
+    while (((pos > 0) && (sorted[(pos - 1)] > item))) {
+      sorted[pos] = sorted[(pos - 1)];
+      pos -= 1;
+    }
+    sorted[pos] = item;
+  }
+  return Some(own sorted[((size - 1) / 2)]);
+}
+
+fn report(input: ref str) -> void !io {
+  mut temps: list<int> = [];
+  mut invalid: int = 0;
+  for (raw: ref str in input.split(ref ",")) {
+    match (ref raw.trim().parse_int()) {
+      Ok(temp: ref int) => {
+        if (((temp >= -90) && (temp <= 60))) {
+          temps.push(own temp);
+        } else {
+          invalid += 1;
+        }
+      }
+      Err(message: ref str) => {
+        invalid += 1;
+      }
+    }
+  }
+  match (ref median(ref temps)) {
+    Some(mid: ref int) => {
+      print(ref "Lower median (C)");
+      print(ref mid);
+      print(ref "Freezing readings");
+      print(ref temps.filter(own |n: own int| -> bool !pure { return (n <= 0); }).len());
+    }
+    None => {
+      print(ref "No usable readings");
+    }
+  }
+  print(ref "Rejected readings");
+  print(ref invalid);
+}
+
+fn test_duplicates() -> void !pure {
+  match (ref median(ref [4, 1, 4, 2])) {
+    Some(mid: ref int) => {
+      assert_eq(ref mid, ref 2);
+    }
+    None => {
+      assert(own false);
+    }
+  }
+}

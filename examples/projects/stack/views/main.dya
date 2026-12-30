@@ -1,0 +1,104 @@
+use std::env;
+
+fn main() -> void !io {
+  let args: list<str> = std::env::args();
+  if ((args.len() > 1)) {
+    report(ref args[1]);
+  } else {
+    report(ref "8 3 - 6 * 2 +");
+  }
+}
+
+fn evaluate(expr: ref str) -> Result<int, str> !pure {
+  mut stack: list<int> = [];
+  for (token: ref str in expr.split(ref " ").filter(own |s: own str| -> bool !pure { return (s.len() > 0); })) {
+    let op: str = token.trim();
+    if (((((op == "+") || (op == "-")) || (op == "*")) || (op == "/"))) {
+      if ((stack.len() < 2)) {
+        return Err<int, str>(own "Missing operand");
+      }
+      match (ref stack.pop()) {
+        Some(b: ref int) => {
+          match (ref stack.pop()) {
+            Some(a: ref int) => {
+              if (((((a > 1000000000) || (a < -1000000000)) || (b > 1000000000)) || (b < -1000000000))) {
+                return Err<int, str>(own "Operand outside supported range");
+              }
+              if ((op == "/")) {
+                if ((b == 0)) {
+                  return Err<int, str>(own "Division by zero");
+                }
+                stack.push(own (a / b));
+              } else {
+                if ((op == "*")) {
+                  stack.push(own (a * b));
+                } else {
+                  if ((op == "-")) {
+                    stack.push(own (a - b));
+                  } else {
+                    stack.push(own (a + b));
+                  }
+                }
+              }
+            }
+            None => {
+              return Err<int, str>(own "Missing left operand");
+            }
+          }
+        }
+        None => {
+          return Err<int, str>(own "Missing right operand");
+        }
+      }
+    } else {
+      match (ref op.parse_int()) {
+        Ok(n: ref int) => {
+          if (((n > 1000000000) || (n < -1000000000))) {
+            return Err<int, str>(own "Operand outside supported range");
+          }
+          stack.push(own n);
+        }
+        Err(msg: ref str) => {
+          return Err<int, str>(own "Invalid token");
+        }
+      }
+    }
+  }
+  if ((stack.len() == 1)) {
+    return Ok<int, str>(own stack[0]);
+  }
+  return Err<int, str>(own "Expected one result");
+}
+
+fn report(input: ref str) -> void !io {
+  match (ref evaluate(ref input)) {
+    Ok(n: ref int) => {
+      print(ref n);
+    }
+    Err(msg: ref str) => {
+      print(ref msg);
+    }
+  }
+}
+
+fn test_order() -> void !pure {
+  match (ref evaluate(ref "10 3 -")) {
+    Ok(n: ref int) => {
+      assert_eq(ref n, ref 7);
+    }
+    Err(msg: ref str) => {
+      assert(own false);
+    }
+  }
+}
+
+fn test_zero() -> void !pure {
+  match (ref evaluate(ref "8 0 /")) {
+    Ok(n: ref int) => {
+      assert(own false);
+    }
+    Err(msg: ref str) => {
+      assert(own msg.contains(ref "zero"));
+    }
+  }
+}

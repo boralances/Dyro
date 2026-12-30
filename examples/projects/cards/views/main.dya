@@ -1,0 +1,97 @@
+use std::web;
+
+state prompts: list<str> = ["The capital of Japan", "The largest ocean", "The red planet", "The smallest prime number"];
+state answers: list<str> = ["Tokyo", "Pacific", "Mars", "2"];
+state index: int = 0;
+state score: int = 0;
+state revealed: bool = false;
+state missed: list<str> = [];
+
+style {
+  "body { margin: 10vh auto; max-width: 38rem; padding: 1rem; font: 18px system-ui; background: #16162b; color: #f2efff; }"
+  "main { padding: 2rem; border-radius: 2rem; background: #252447; }"
+  "button { background: #a6ffd6; color: #16162b; font: inherit; padding: .7rem 1.2rem; margin: .4rem; border: none; border-radius: 1rem; cursor: pointer; }"
+  "h2 { color: #a6ffd6; }"
+}
+
+fn reveal() -> void !dom {
+  revealed = true;
+  std::web::log(ref "Card revealed");
+}
+
+fn known() -> void !dom {
+  score += 1;
+  index += 1;
+  revealed = false;
+}
+
+fn retry() -> void !dom {
+  push(mutref missed, own prompts[index]);
+  index += 1;
+  revealed = false;
+}
+
+fn reset() -> void !dom {
+  score = 0;
+  index = 0;
+  revealed = false;
+  missed = [];
+}
+
+view app() !dom {
+  el main() {
+    el h1() {
+      text("Quick recall");
+    }
+    if ((index < len(ref prompts))) {
+      el p() {
+        text("Card ");
+        text((index + 1));
+        text(" of ");
+        text(len(ref prompts));
+      }
+      el h2() {
+        text(prompts[index]);
+      }
+      if (revealed) {
+        el p() {
+          text(answers[index]);
+        }
+        el button(on_click=known) {
+          text("I knew it");
+        }
+        el button(on_click=retry) {
+          text("Review later");
+        }
+      } else {
+        el button(on_click=reveal) {
+          text("Show answer");
+        }
+      }
+    } else {
+      el h2() {
+        text("Correct: ");
+        text(score);
+      }
+      if ((len(ref missed) > 0)) {
+        el p() {
+          text("Review these prompts");
+        }
+        el ul() {
+          for (item: ref str in missed) {
+            el li() {
+              text(item);
+            }
+          }
+        }
+      } else {
+        el p() {
+          text("Perfect round!");
+        }
+      }
+      el button(on_click=reset) {
+        text("Play again");
+      }
+    }
+  }
+}

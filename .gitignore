@@ -1,0 +1,11 @@
+/target/
+/dist/
+/release/
+*.exe
+*.vsix
+*.pdb
+*.tmp
+/editors/vscode/node_modules/
+/editors/vscode/out/
+.DS_Store
+Thumbs.db

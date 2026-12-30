@@ -1,0 +1,57 @@
+import std::web
+
+state draft = ""
+state charges: list[int] = []
+state total = 0
+state notice = "Enter an amount in cents"
+
+style:
+    body {background:#102132;color:#eef6eb;font:18px system-ui;max-width:34rem;margin:8vh auto;padding:1rem}
+    button,input {padding:.8rem;border:0;border-radius:.5rem;margin:.3rem}
+    button {background:#95edbc;color:#102132;cursor:pointer}
+
+fn edit(value: str):
+    draft = value
+
+fn record():
+    match draft.trim().parse_int():
+        Ok(amount):
+            if amount > 0:
+                push(charges, amount)
+                total += amount
+                draft = ""
+                notice = "Saved"
+                std::web::log("Expense added")
+            else:
+                notice = "Amount must be positive"
+        Err(msg):
+            notice = "Use whole cents"
+
+fn reset():
+    charges = []
+    total = 0
+    notice = "Cleared"
+
+view app():
+    main:
+        h1:
+            text("Pocket ledger")
+        form(on_submit=record):
+            input(value=draft, placeholder="Cents", on_input=edit)
+            button(type="submit"):
+                text("Record")
+        p:
+            text(notice)
+        if total > 0:
+            h2:
+                text("Total in cents: ")
+                text(total)
+            ol:
+                for amount in charges:
+                    li:
+                        text(amount)
+            button(on_click=reset):
+                text("Clear ledger")
+        else:
+            p:
+                text("No expenses yet")

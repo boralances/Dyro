@@ -1,0 +1,7 @@
+fn main() -> void !pure {
+  let xs: list<int> = [1];
+  let ys: list<int> = xs.map(own |v: own int| -> int !pure {
+    let a: int = (v + 1);
+    return a;
+  });
+}

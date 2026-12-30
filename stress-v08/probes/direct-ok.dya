@@ -1,0 +1,6 @@
+fn main() -> void !pure {
+  match (own Ok<int, str>(own 1)) {
+    Ok(x: own int) => {}
+    Err(e: own str) => {}
+  }
+}

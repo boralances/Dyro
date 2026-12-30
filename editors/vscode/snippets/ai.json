@@ -1,0 +1,40 @@
+{
+  "Entry point": {
+    "prefix": "main",
+    "body": [
+      "fn main() -> void !io {",
+      "  print(ref \"$1\");",
+      "}"
+    ]
+  },
+  "Borrowed loop": {
+    "prefix": "forref",
+    "body": [
+      "for (${1:item}: ref ${2:int} in ${3:items}) {",
+      "  $0",
+      "}"
+    ]
+  },
+  "Match an option": {
+    "prefix": "matchopt",
+    "description": "Handle both Some and None",
+    "body": [
+      "match (ref ${1:result}) {",
+      "  Some(${2:value}: ref ${3:int}) => {",
+      "    ${4:print(ref $2);}",
+      "  }",
+      "  None => {",
+      "    $0",
+      "  }",
+      "}"
+    ]
+  },
+  "Unit test": {
+    "prefix": "dytest",
+    "body": [
+      "fn test_${1:example}() -> void !pure {",
+      "  assert(own ${2:true});",
+      "}"
+    ]
+  }
+}

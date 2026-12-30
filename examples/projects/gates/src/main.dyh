@@ -1,0 +1,62 @@
+import game
+
+struct Gate:
+    x: float
+    center: float
+    speed: float
+
+async fn main():
+    gate = Gate { x: 600.0, center: 200.0, speed: 200.0 }
+    y = 200.0
+    score = 0
+    best = 0
+    lost = false
+    while not game::key_down("escape"):
+        w = game::screen_width()
+        h = game::screen_height()
+        dt = game::delta_time()
+        if dt > 0.05:
+            dt = 0.05
+        if lost:
+            if game::key_pressed("space"):
+                gate.x = w
+                gate.center = h / 2.0
+                gate.speed = 200.0
+                y = h / 2.0
+                score = 0
+                lost = false
+        else:
+            if game::key_down("up"):
+                y -= 300.0 * dt
+            if game::key_down("down"):
+                y += 300.0 * dt
+            if y < 12.0:
+                y = 12.0
+            if y > h - 12.0:
+                y = h - 12.0
+            gate.x -= gate.speed * dt
+            if gate.x < 112.0 and gate.x > 56.0:
+                if y < gate.center - 48.0 or y > gate.center + 48.0:
+                    lost = true
+            if gate.x < -32.0:
+                score += 1
+                if score > best:
+                    best = score
+                gate.x = w
+                if h > 180.0:
+                    gate.center = game::rand_range(90.0, h - 90.0)
+                else:
+                    gate.center = h / 2.0
+                if gate.speed < 500.0:
+                    gate.speed += 25.0
+        game::clear(0.06, 0.09, 0.18)
+        game::draw_rect(gate.x, 0.0, 32.0, gate.center - 60.0, 0.42, 0.87, 0.8)
+        game::draw_rect(gate.x, gate.center + 60.0, 32.0, h - gate.center - 60.0, 0.42, 0.87, 0.8)
+        game::draw_circle(100.0, y, 12.0, 1.0, 0.7, 0.27)
+        game::draw_text("Up / Down    Esc to exit    Score", 16.0, 32.0, 22.0, 1.0, 1.0, 1.0)
+        game::draw_int(score, 340.0, 32.0, 22.0, 1.0, 0.7, 0.27)
+        game::draw_text("Best", 400.0, 32.0, 22.0, 1.0, 1.0, 1.0)
+        game::draw_int(best, 460.0, 32.0, 22.0, 1.0, 0.7, 0.27)
+        if lost:
+            game::draw_text("Space to restart", 36.0, h / 2.0, 36.0, 1.0, 0.6, 0.42)
+        await game::next_frame()

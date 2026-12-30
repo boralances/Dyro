@@ -1,0 +1,32 @@
+name: Verify Dyro
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --locked
+      - name: Check documentation and compiler
+        run: |
+          node scripts/check-docs.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked
+      - name: Build and self-test Windows Studio
+        run: .\scripts\build-studio.cmd
+      - name: Package the VS Code extension
+        run: |
+          npm.cmd ci --prefix editors/vscode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node scripts/package-vscode.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dyro-windows-x64
+          path: release/
+          if-no-files-found: error

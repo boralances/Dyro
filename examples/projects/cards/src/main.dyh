@@ -1,0 +1,73 @@
+import std::web
+
+state prompts = ["The capital of Japan", "The largest ocean", "The red planet", "The smallest prime number"]
+state answers = ["Tokyo", "Pacific", "Mars", "2"]
+state index = 0
+state score = 0
+state revealed = false
+state missed: list[str] = []
+
+style:
+    body { margin: 10vh auto; max-width: 38rem; padding: 1rem; font: 18px system-ui; background: #16162b; color: #f2efff; }
+    main { padding: 2rem; border-radius: 2rem; background: #252447; }
+    button { background: #a6ffd6; color: #16162b; font: inherit; padding: .7rem 1.2rem; margin: .4rem; border: none; border-radius: 1rem; cursor: pointer; }
+    h2 { color: #a6ffd6; }
+
+fn reveal():
+    revealed = true
+    std::web::log("Card revealed")
+
+fn known():
+    score += 1
+    index += 1
+    revealed = false
+
+fn retry():
+    push(missed, prompts[index])
+    index += 1
+    revealed = false
+
+fn reset():
+    score = 0
+    index = 0
+    revealed = false
+    missed = []
+
+view app():
+    main:
+        h1:
+            text("Quick recall")
+        if index < len(prompts):
+            p:
+                text("Card ")
+                text(index + 1)
+                text(" of ")
+                text(len(prompts))
+            h2:
+                text(prompts[index])
+            if revealed:
+                p:
+                    text(answers[index])
+                button(on_click=known):
+                    text("I knew it")
+                button(on_click=retry):
+                    text("Review later")
+            else:
+                button(on_click=reveal):
+                    text("Show answer")
+        else:
+            h2:
+                text("Correct: ")
+                text(score)
+            if len(missed) > 0:
+                p:
+                    text("Review these prompts")
+                ul:
+                    for item in missed:
+                        li:
+                            text(item)
+            else:
+                p:
+                    text("Perfect round!")
+            button(on_click=reset):
+                text("Play again")

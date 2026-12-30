@@ -1,0 +1,6 @@
+fn main() -> void !io {
+  let s: str = "a";
+  let xs: list<str> = ["a"];
+  let found: bool = xs.any(own |x: own str| -> bool !pure { return (x == s); });
+  print(ref s);
+}

@@ -1,0 +1,53 @@
+use std::env;
+
+fn main() -> void !io {
+  let args: list<str> = std::env::args();
+  if ((args.len() > 1)) {
+    report(ref args[1]);
+  } else {
+    report(ref "bolt 4,cap 3,bolt -2,cap -5,seal 7");
+  }
+}
+
+fn report(input: ref str) -> void !io {
+  mut stock: Map<str, int> = Map<str, int>{};
+  mut order: list<str> = [];
+  mut rejected: int = 0;
+  for (change: ref str in input.split(ref ",")) {
+    let parts: list<str> = change.trim().to_lower().split(ref " ").filter(own |s: own str| -> bool !pure { return (s.len() > 0); });
+    if ((parts.len() == 2)) {
+      let key: str = parts[0];
+      match (ref parts[1].parse_int()) {
+        Ok(delta: ref int) => {
+          mut previous: int = 0;
+          match (ref stock.get(ref key)) {
+            Some(qty: ref int) => {
+              previous = qty;
+            }
+            None => {
+            }
+          }
+          if (((delta >= -previous) && (delta <= (9223372036854775807 - previous)))) {
+            if (!stock.contains_key(ref key)) {
+              order.push(own key.trim());
+            }
+            stock.insert(own key, own (previous + delta));
+          } else {
+            rejected += 1;
+          }
+        }
+        Err(message: ref str) => {
+          rejected += 1;
+        }
+      }
+    } else {
+      rejected += 1;
+    }
+  }
+  for (key: ref str in order) {
+    print(ref key);
+    print(ref stock[key]);
+  }
+  print(ref "Rejected changes");
+  print(ref rejected);
+}

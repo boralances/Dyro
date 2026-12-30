@@ -1,0 +1,79 @@
+use game;
+
+struct Gate {
+  x: float,
+  center: float,
+  speed: float,
+}
+
+async fn main() -> void !async {
+  mut gate: Gate = Gate { x: 600.0, center: 200.0, speed: 200.0 };
+  mut y: float = 200.0;
+  mut score: int = 0;
+  mut best: int = 0;
+  mut lost: bool = false;
+  while (!game::key_down(ref "escape")) {
+    let w: float = game::screen_width();
+    let h: float = game::screen_height();
+    mut dt: float = game::delta_time();
+    if ((dt > 0.05)) {
+      dt = 0.05;
+    }
+    if (lost) {
+      if (game::key_pressed(ref "space")) {
+        gate.x = w;
+        gate.center = (h / 2.0);
+        gate.speed = 200.0;
+        y = (h / 2.0);
+        score = 0;
+        lost = false;
+      }
+    } else {
+      if (game::key_down(ref "up")) {
+        y -= (300.0 * dt);
+      }
+      if (game::key_down(ref "down")) {
+        y += (300.0 * dt);
+      }
+      if ((y < 12.0)) {
+        y = 12.0;
+      }
+      if ((y > (h - 12.0))) {
+        y = (h - 12.0);
+      }
+      gate.x -= (gate.speed * dt);
+      if (((gate.x < 112.0) && (gate.x > 56.0))) {
+        if (((y < (gate.center - 48.0)) || (y > (gate.center + 48.0)))) {
+          lost = true;
+        }
+      }
+      if ((gate.x < -32.0)) {
+        score += 1;
+        if ((score > best)) {
+          best = score;
+        }
+        gate.x = w;
+        if ((h > 180.0)) {
+          gate.center = game::rand_range(own 90.0, own (h - 90.0));
+        } else {
+          gate.center = (h / 2.0);
+        }
+        if ((gate.speed < 500.0)) {
+          gate.speed += 25.0;
+        }
+      }
+    }
+    game::clear(own 0.06, own 0.09, own 0.18);
+    game::draw_rect(own gate.x, own 0.0, own 32.0, own (gate.center - 60.0), own 0.42, own 0.87, own 0.8);
+    game::draw_rect(own gate.x, own (gate.center + 60.0), own 32.0, own ((h - gate.center) - 60.0), own 0.42, own 0.87, own 0.8);
+    game::draw_circle(own 100.0, own y, own 12.0, own 1.0, own 0.7, own 0.27);
+    game::draw_text(ref "Up / Down    Esc to exit    Score", own 16.0, own 32.0, own 22.0, own 1.0, own 1.0, own 1.0);
+    game::draw_int(own score, own 340.0, own 32.0, own 22.0, own 1.0, own 0.7, own 0.27);
+    game::draw_text(ref "Best", own 400.0, own 32.0, own 22.0, own 1.0, own 1.0, own 1.0);
+    game::draw_int(own best, own 460.0, own 32.0, own 22.0, own 1.0, own 0.7, own 0.27);
+    if (lost) {
+      game::draw_text(ref "Space to restart", own 36.0, own (h / 2.0), own 36.0, own 1.0, own 0.6, own 0.42);
+    }
+    await game::next_frame();
+  }
+}

@@ -1,0 +1,59 @@
+struct Pair<K, V> {
+  key: K,
+  value: V,
+}
+
+enum Batch {
+  Sample(int, int),
+  Empty,
+}
+
+fn pair<K, V>(k: own K, v: own V) -> Pair<K, V> !pure {
+  return Pair<K, V> { key: k, value: v };
+}
+
+fn keep<T>(x: own T) -> T !pure {
+  return x;
+}
+
+fn reading(b: own Batch) -> int !pure {
+  match (ref b) {
+    Batch::Sample(a: ref int, z: ref int) => {
+      return (z - a);
+    }
+    Batch::Empty => {
+      return 0;
+    }
+  }
+}
+
+fn main() -> void !pure {
+  let row: Pair<int, int> = pair<int, int>(own 3, own 9);
+  let limit: int = row.key;
+  let values: list<int> = [0, 3, 4, row.value];
+  let scaled: list<int> = values.filter(own |x: own int| -> bool !pure { return (x > limit); }).map(own |x: own int| -> int !pure { return (x * 2); });
+  assert(own (scaled.len() == 2));
+  assert(own scaled.any(own |x: own int| -> bool !pure { return (x == 18); }));
+  assert(own scaled.all(own |x: own int| -> bool !pure { return (x >= 8); }));
+  let empty: list<int> = [];
+  assert(own empty.all(own |x: own int| -> bool !pure { return false; }));
+  assert(own (reading(own Batch::Sample(own 2, own 7)) == 5));
+  assert(own (reading(own Batch::Empty) == 0));
+  let checked: Result<int, str> = Ok<int, str>(own 8);
+  let nested: Option<Result<int, str>> = keep<Option<Result<int, str>>>(own Some(own checked));
+  match (ref nested) {
+    Some(r: ref Result<int, str>) => {
+      match (ref r) {
+        Ok(n: ref int) => {
+          assert(own (n == scaled[0]));
+        }
+        Err(e: ref str) => {
+          assert(own false);
+        }
+      }
+    }
+    None => {
+      assert(own false);
+    }
+  }
+}

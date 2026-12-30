@@ -1,0 +1,7 @@
+state items: list<int> = [];
+fn add() -> void !dom {
+  items.push(own 1);
+}
+view app() !dom {
+  el button(on_click=add) { text(items.len()); }
+}

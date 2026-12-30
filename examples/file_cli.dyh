@@ -1,0 +1,23 @@
+import std::fs
+import std::env
+
+fn main():
+    args = std::env::args()
+    msg = "default"
+    if len(args) > 1:
+        msg = args[1]
+
+    path = "dyro_v02_demo_tmp.txt"
+    w = std::fs::write(path, msg)
+    match w:
+        Ok(_u):
+            if std::fs::exists(path):
+                r = std::fs::read_to_string(path)
+                match r:
+                    Ok(content):
+                        print(content)
+                    Err(e):
+                        print(e)
+                _rm = std::fs::remove_file(path)
+        Err(e):
+            print(e)

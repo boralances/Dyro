@@ -1,0 +1,6 @@
+fn main() -> void !pure {
+  match (own Some(own 1)) {
+    Some(x: own int) => { assert(own (x == 1)); }
+    None => { assert(own false); }
+  }
+}

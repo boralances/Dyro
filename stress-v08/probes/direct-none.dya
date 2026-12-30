@@ -1,0 +1,6 @@
+fn main() -> void !pure {
+  match (ref None<int>) {
+    Some(x: ref int) => {}
+    None => {}
+  }
+}

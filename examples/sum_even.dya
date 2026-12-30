@@ -1,0 +1,14 @@
+fn sum_even(nums: ref list<int>) -> int !pure {
+  mut total: int = 0;
+  for (n: ref int in nums) {
+    if ((n % 2) == 0) {
+      total += n;
+    }
+  }
+  return total;
+}
+
+fn main() -> void !io {
+  let nums: list<int> = [1, 2, 3, 4, 5, 6];
+  print(ref sum_even(ref nums));
+}

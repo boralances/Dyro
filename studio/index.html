@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dyro Studio — Dual-Representation IDE</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="toolbar glass">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-title">Dyro Studio</span>
+        <span class="brand-ver">v0.8.0</span>
+      </div>
+      <div class="toolbar-controls">
+        <select id="example-select" class="select-ctrl" title="Load starter example"></select>
+        <button id="btn-format" class="btn btn-secondary" title="Format via Core IR (Ctrl+Shift+F)">Format</button>
+        <button id="btn-run" class="btn btn-primary" title="Compile & Run Natively (Ctrl+Enter)">Run Native</button>
+        <button id="btn-wasm" class="btn btn-accent" disabled title="Compile & Preview WebAssembly App">Preview Web (WASM)</button>
+      </div>
+      <div id="ir-status" class="status-pill status-ok">IR Synced</div>
+    </header>
+
+    <main id="workspace" class="workspace">
+      <section id="pane-left" class="editor-pane glass">
+        <div class="pane-header">
+          <span class="pane-badge badge-human">Human View</span>
+          <span class="pane-ext">.dyh</span>
+          <span class="pane-hint">Clean, inferred syntax</span>
+        </div>
+        <div id="editor-dyh" class="editor-mount"></div>
+      </section>
+
+      <div id="split-v" class="resizer-v" title="Drag to resize panes"></div>
+
+      <section id="pane-right" class="editor-pane glass">
+        <div class="pane-header">
+          <span class="pane-badge badge-ai">AI View</span>
+          <span class="pane-ext">.dya</span>
+          <span class="pane-hint">Explicit types, borrow modes &amp; effects</span>
+        </div>
+        <div id="editor-dya" class="editor-mount"></div>
+      </section>
+    </main>
+
+    <div id="split-h" class="resizer-h" title="Drag to resize output drawer"></div>
+
+    <section id="drawer" class="drawer glass">
+      <div class="drawer-tabs">
+        <button class="tab active" data-tab="console">Console</button>
+        <button class="tab" data-tab="diagnostics">Diagnostics <span id="diag-count" class="count-pill">0</span></button>
+        <button class="tab" data-tab="preview">Live Web Preview</button>
+        <div class="drawer-spacer"></div>
+        <span id="timing-badge" class="timing-badge"></span>
+      </div>
+
+      <div id="tab-console" class="tab-panel active">
+        <pre id="console-output" class="console-pre">Click "Run Native" (Ctrl+Enter) to compile and execute natively at Rust/LLVM speed.</pre>
+      </div>
+
+      <div id="tab-diagnostics" class="tab-panel">
+        <div class="diag-toolbar">
+          <label class="toggle-label">
+            <input type="checkbox" id="toggle-raw-json" />
+            Show raw <code>--json</code> AI diagnostic payload
+          </label>
+        </div>
+        <div id="diag-list" class="diag-list"></div>
+        <pre id="diag-json" class="console-pre hidden"></pre>
+      </div>
+
+      <div id="tab-preview" class="tab-panel preview-panel">
+        <iframe id="wasm-frame" class="wasm-frame" sandbox="allow-scripts allow-same-origin" title="Dyro WASM Preview"></iframe>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.47.0/min/vs/loader.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

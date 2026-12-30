@@ -1,0 +1,41 @@
+import std::fs
+
+fn analyze(data: str):
+    counts: Map[str, int] = {}
+    words = data.trim().to_lower().split(" ").filter(|w| w.len() > 0)
+    for w in words:
+        n = 1
+        match counts.get(w):
+            Some(old):
+                n += old
+            None:
+                n = 1
+        counts.insert(w.trim(), n)
+    keys = counts.keys()
+    print(words.len())
+    print(counts.len())
+    best = 0
+    winner = ""
+    for key in keys:
+        score = counts[key.trim()]
+        if score > best:
+            best = score
+            winner = key.trim()
+    print(winner)
+    print(best)
+
+fn main():
+    path = "dyro-log-84fa.tmp"
+    if std::fs::exists(path):
+        return
+    saved = std::fs::write(path, " ERROR warn  error Info ERROR warn ")
+    match saved:
+        Ok(done):
+            match std::fs::read_to_string(path):
+                Ok(data):
+                    analyze(data)
+                Err(msg):
+                    print(msg)
+            removed = std::fs::remove_file(path)
+        Err(reason):
+            print(reason)

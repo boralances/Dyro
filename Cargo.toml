@@ -1,0 +1,15 @@
+[package]
+name = "dyro"
+version = "0.8.0"
+edition = "2021"
+description = "Dual-representation programming language (.dyh Human View <-> Core IR <-> .dya AI View) compiling to native machine code"
+
+[lib]
+name = "dyro"
+path = "src/lib.rs"
+
+[[bin]]
+name = "dyro"
+path = "src/main.rs"
+
+[dependencies]

@@ -1,0 +1,32 @@
+import game
+
+struct Drop:
+    x: float
+    y: float
+    speed: float
+
+async fn main():
+    ball = Drop { x: 160.0, y: 0.0, speed: 160.0 }
+    score = 0
+    while not game::key_down("escape"):
+        x = game::mouse_x()
+        y = game::mouse_y()
+        dt = game::delta_time()
+        before = ball.y
+        ball.y = ball.y + ball.speed * dt
+        hit = before <= y and ball.y >= y and (ball.x >= x - 45.0 and ball.x <= x + 45.0)
+        if hit or ball.y > game::screen_height():
+            if hit:
+                score += 1
+                ball.speed = ball.speed + 18.0
+            else:
+                score = 0
+                ball.speed = 160.0
+            ball.x = game::rand_range(12.0, game::screen_width() - 12.0)
+            ball.y = 0.0
+        game::clear(0.04, 0.09, 0.17)
+        game::draw_rect(x - 45.0, y, 90.0, 10.0, 0.2, 0.9, 0.8)
+        game::draw_circle(ball.x, ball.y, 10.0, 1.0, 0.5, 0.2)
+        game::draw_text("Mouse to catch | Esc to exit | Streak", 12.0, 32.0, 22.0, 1.0, 1.0, 1.0)
+        game::draw_int(score, 400.0, 32.0, 24.0, 1.0, 0.8, 0.4)
+        await game::next_frame()

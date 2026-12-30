@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Dyro AI",
+  "scopeName": "source.dya",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#effects" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#modes" },
+    { "include": "#numbers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.dya", "match": "//.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.dya",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.dya", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "patterns": [
+        { "name": "entity.name.tag.effect.dya", "match": "!(pure|io|dom|async)\\b" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.dya",
+          "match": "\\b(fn|async|await|struct|enum|match|use|extern|crate|features|from|state|style|view|el|text|if|else|for|in|while|return|let|mut|true|false)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.dya",
+          "match": "\\b(int|float|bool|str|void|list|Map|Option|Result|Some|None|Ok|Err)\\b"
+        }
+      ]
+    },
+    "modes": {
+      "patterns": [
+        { "name": "storage.modifier.dya", "match": "\\b(own|ref|mutref)\\b" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.dya", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" }
+      ]
+    }
+  }
+}

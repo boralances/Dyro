@@ -1,0 +1,68 @@
+import std::env
+
+fn main():
+    args = std::env::args()
+    if args.len() > 1:
+        report(args[1])
+    else:
+        report("8 3 - 6 * 2 +")
+
+fn evaluate(expr: str) -> Result[int, str]:
+    stack: list[int] = []
+    for token in expr.split(" ").filter(|s| s.len() > 0):
+        op = token.trim()
+        if op == "+" or op == "-" or op == "*" or op == "/":
+            if stack.len() < 2:
+                return Err("Missing operand")
+            match stack.pop():
+                Some(b):
+                    match stack.pop():
+                        Some(a):
+                            if a > 1000000000 or a < -1000000000 or b > 1000000000 or b < -1000000000:
+                                return Err("Operand outside supported range")
+                            if op == "/":
+                                if b == 0:
+                                    return Err("Division by zero")
+                                stack.push(a / b)
+                            elif op == "*":
+                                stack.push(a * b)
+                            elif op == "-":
+                                stack.push(a - b)
+                            else:
+                                stack.push(a + b)
+                        None:
+                            return Err("Missing left operand")
+                None:
+                    return Err("Missing right operand")
+        else:
+            match op.parse_int():
+                Ok(n):
+                    if n > 1000000000 or n < -1000000000:
+                        return Err("Operand outside supported range")
+                    stack.push(n)
+                Err(msg):
+                    return Err("Invalid token")
+    if stack.len() == 1:
+        return Ok(stack[0])
+    return Err("Expected one result")
+
+fn report(input: str):
+    match evaluate(input):
+        Ok(n):
+            print(n)
+        Err(msg):
+            print(msg)
+
+fn test_order():
+    match evaluate("10 3 -"):
+        Ok(n):
+            assert_eq(n, 7)
+        Err(msg):
+            assert(false)
+
+fn test_zero():
+    match evaluate("8 0 /"):
+        Ok(n):
+            assert(false)
+        Err(msg):
+            assert(msg.contains("zero"))

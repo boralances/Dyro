@@ -1,0 +1,56 @@
+use std::fs;
+
+fn analyze(data: ref str) -> void !io {
+  mut counts: Map<str, int> = Map<str, int>{};
+  let words: list<str> = data.trim().to_lower().split(ref " ").filter(own |w: own str| -> bool !pure { return (w.len() > 0); });
+  for (w: ref str in words) {
+    mut n: int = 1;
+    match (ref counts.get(ref w)) {
+      Some(old: ref int) => {
+        n += old;
+      }
+      None => {
+        n = 1;
+      }
+    }
+    counts.insert(own w.trim(), own n);
+  }
+  let keys: list<str> = counts.keys();
+  print(ref words.len());
+  print(ref counts.len());
+  mut best: int = 0;
+  mut winner: str = "";
+  for (key: ref str in keys) {
+    let score: int = counts[key.trim()];
+    if ((score > best)) {
+      best = score;
+      winner = key.trim();
+    }
+  }
+  print(ref winner);
+  print(ref best);
+}
+
+fn main() -> void !io {
+  let path: str = "dyro-log-84fa.tmp";
+  if (std::fs::exists(ref path)) {
+    return;
+  }
+  let saved: Result<void, str> = std::fs::write(ref path, ref " ERROR warn  error Info ERROR warn ");
+  match (ref saved) {
+    Ok(done: ref void) => {
+      match (ref std::fs::read_to_string(ref path)) {
+        Ok(data: ref str) => {
+          analyze(ref data);
+        }
+        Err(msg: ref str) => {
+          print(ref msg);
+        }
+      }
+      let removed: Result<void, str> = std::fs::remove_file(ref path);
+    }
+    Err(reason: ref str) => {
+      print(ref reason);
+    }
+  }
+}

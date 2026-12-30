@@ -1,0 +1,52 @@
+import std::env
+
+fn main():
+    args = std::env::args()
+    if args.len() > 1:
+        report(args[1])
+    else:
+        report("7, 5,bad,14,7,9,11")
+
+fn median(values: list[int]) -> Option[int]:
+    size = values.len()
+    if size == 0:
+        return None
+    sorted: list[int] = []
+    for item in values:
+        pos = sorted.len()
+        sorted.push(item)
+        while pos > 0 and sorted[pos - 1] > item:
+            sorted[pos] = sorted[pos - 1]
+            pos -= 1
+        sorted[pos] = item
+    return Some(sorted[(size - 1) / 2])
+
+fn report(input: str):
+    temps: list[int] = []
+    invalid = 0
+    for raw in input.split(","):
+        match raw.trim().parse_int():
+            Ok(temp):
+                if temp >= -90 and temp <= 60:
+                    temps.push(temp)
+                else:
+                    invalid += 1
+            Err(message):
+                invalid += 1
+    match median(temps):
+        Some(mid):
+            print("Lower median (C)")
+            print(mid)
+            print("Freezing readings")
+            print(temps.filter(|n| n <= 0).len())
+        None:
+            print("No usable readings")
+    print("Rejected readings")
+    print(invalid)
+
+fn test_duplicates():
+    match median([4, 1, 4, 2]):
+        Some(mid):
+            assert_eq(mid, 2)
+        None:
+            assert(false)

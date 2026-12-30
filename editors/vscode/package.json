@@ -1,0 +1,195 @@
+{
+  "name": "dyro-vscode",
+  "displayName": "Dyro",
+  "description": "Dual-representation programming language (.dyh Human View <-> .dya AI View) with live LSP diagnostics, hover metadata, and instant dual-view projection.",
+  "version": "0.8.1",
+  "publisher": "dyro",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters",
+    "Formatters"
+  ],
+  "activationEvents": [
+    "onLanguage:dyro-human",
+    "onLanguage:dyro-ai"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "dyro-human",
+        "aliases": [
+          "Dyro Human",
+          "dyh"
+        ],
+        "extensions": [
+          ".dyh"
+        ],
+        "configuration": "./language-configuration-dyh.json"
+      },
+      {
+        "id": "dyro-ai",
+        "aliases": [
+          "Dyro AI",
+          "dya"
+        ],
+        "extensions": [
+          ".dya"
+        ],
+        "configuration": "./language-configuration-dya.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "dyro-human",
+        "scopeName": "source.dyh",
+        "path": "./syntaxes/dyh.tmLanguage.json"
+      },
+      {
+        "language": "dyro-ai",
+        "scopeName": "source.dya",
+        "path": "./syntaxes/dya.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Dyro",
+      "properties": {
+        "dyro.binaryPath": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute compiler path. Leave empty to use the bundled Windows compiler or dyro on PATH.",
+          "scope": "machine"
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "dyro.toggleView",
+        "title": "Dyro: Toggle Human/AI View",
+        "icon": "$(arrow-swap)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/ || resourceScheme == dyro-preview"
+      },
+      {
+        "command": "dyro.openDualView",
+        "title": "Dyro: Open Live Dual View",
+        "icon": "$(split-horizontal)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.run",
+        "title": "Dyro: Run",
+        "icon": "$(play)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.build",
+        "title": "Dyro: Build",
+        "icon": "$(tools)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.actions",
+        "title": "Dyro: Show Actions",
+        "icon": "$(list-selection)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.check",
+        "title": "Dyro: Check",
+        "icon": "$(check)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.test",
+        "title": "Dyro: Test File",
+        "icon": "$(beaker)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "dyro.toggleView",
+        "key": "ctrl+alt+d",
+        "mac": "cmd+alt+d",
+        "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/ || resourceScheme == dyro-preview"
+      },
+      {
+        "command": "dyro.openDualView",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.run",
+        "key": "ctrl+alt+r",
+        "mac": "cmd+alt+r",
+        "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "dyro-human",
+        "path": "./snippets/human.json"
+      },
+      {
+        "language": "dyro-ai",
+        "path": "./snippets/ai.json"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "dyro.openDualView",
+          "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dyro.run",
+          "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dyro.toggleView",
+          "when": "resourceScheme == dyro-preview",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dyro.actions",
+          "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
+          "group": "1_dyro"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "[dyro-human]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true
+      },
+      "[dyro-ai]": {
+        "editor.tabSize": 2,
+        "editor.insertSpaces": true
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test test/*.test.cjs"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  }
+}

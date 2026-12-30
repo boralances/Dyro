@@ -1,0 +1,26 @@
+struct Counter:
+    value: int
+
+fn bump(mut c: Counter, delta: int):
+    c.value += delta
+
+fn build_evens(limit: int) -> list[int]:
+    out: list[int] = []
+    i = 0
+    while i < limit:
+        if i % 2 == 0:
+            push(out, i)
+        elif i == 5:
+            push(out, 50)
+        else:
+            push(out, 0)
+        i += 1
+    return out
+
+fn main():
+    c = Counter { value: 10 }
+    bump(c, 5)
+    evens = build_evens(6)
+    print(c.value)
+    print(len(evens))
+    print(evens[5])

@@ -1,0 +1,44 @@
+struct Pair<K, V>:
+    key: K
+    value: V
+
+enum Batch:
+    Sample(int, int)
+    Empty
+
+fn pair<K, V>(own k: K, own v: V) -> Pair[K, V]:
+    return Pair { key: k, value: v }
+
+fn keep<T>(own x: T) -> T:
+    return x
+
+fn reading(own b: Batch) -> int:
+    match b:
+        Batch::Sample(a, z):
+            return z - a
+        Batch::Empty:
+            return 0
+
+fn main():
+    row = pair(3, 9)
+    limit = row.key
+    values = [0, 3, 4, row.value]
+    scaled = values.filter(|x| x > limit).map(|x| x * 2)
+    assert(scaled.len() == 2)
+    assert(scaled.any(|x| x == 18))
+    assert(scaled.all(|x| x >= 8))
+    empty: list[int] = []
+    assert(empty.all(|x| false))
+    assert(reading(Batch::Sample(2, 7)) == 5)
+    assert(reading(Batch::Empty) == 0)
+    checked: Result[int, str] = Ok(8)
+    nested = keep(Some(checked))
+    match nested:
+        Some(r):
+            match r:
+                Ok(n):
+                    assert(n == scaled[0])
+                Err(e):
+                    assert(false)
+        None:
+            assert(false)

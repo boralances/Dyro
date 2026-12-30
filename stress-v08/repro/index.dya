@@ -1,0 +1,5 @@
+fn main() -> void !io {
+  let m: Map<str, int> = Map<str, int>{};
+  let keys: list<str> = m.keys();
+  for (k: ref str in keys) { print(ref m[k]); }
+}

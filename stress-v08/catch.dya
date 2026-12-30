@@ -1,0 +1,37 @@
+use game;
+
+struct Drop {
+  x: float,
+  y: float,
+  speed: float,
+}
+
+async fn main() -> void !async {
+  mut ball: Drop = Drop { x: 160.0, y: 0.0, speed: 160.0 };
+  mut score: int = 0;
+  while (!game::key_down(ref "escape")) {
+    let x: float = game::mouse_x();
+    let y: float = game::mouse_y();
+    let dt: float = game::delta_time();
+    let before: float = ball.y;
+    ball.y = (ball.y + (ball.speed * dt));
+    let hit: bool = (((before <= y) && (ball.y >= y)) && ((ball.x >= (x - 45.0)) && (ball.x <= (x + 45.0))));
+    if ((hit || (ball.y > game::screen_height()))) {
+      if (hit) {
+        score += 1;
+        ball.speed = (ball.speed + 18.0);
+      } else {
+        score = 0;
+        ball.speed = 160.0;
+      }
+      ball.x = game::rand_range(own 12.0, own (game::screen_width() - 12.0));
+      ball.y = 0.0;
+    }
+    game::clear(own 0.04, own 0.09, own 0.17);
+    game::draw_rect(own (x - 45.0), own y, own 90.0, own 10.0, own 0.2, own 0.9, own 0.8);
+    game::draw_circle(own ball.x, own ball.y, own 10.0, own 1.0, own 0.5, own 0.2);
+    game::draw_text(ref "Mouse to catch | Esc to exit | Streak", own 12.0, own 32.0, own 22.0, own 1.0, own 1.0, own 1.0);
+    game::draw_int(own score, own 400.0, own 32.0, own 24.0, own 1.0, own 0.8, own 0.4);
+    await game::next_frame();
+  }
+}

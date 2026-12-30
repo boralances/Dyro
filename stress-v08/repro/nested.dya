@@ -1,0 +1,4 @@
+fn keep<T>(x: own T) -> T !pure { return x; }
+fn main() -> void !pure {
+  let r: Result<int, str> = keep<Result<int, str>>(own Ok<int, str>(own 8));
+}

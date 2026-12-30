@@ -1,0 +1,10 @@
+fn safe_div(a: int, b: int) -> Result[int, str]:
+    if b == 0:
+        return Err("division by zero")
+    return Ok(a / b)
+
+fn find_positive(nums: list[int]) -> Option[int]:
+    for n in nums:
+        if n > 0:
+            return Some(n)
+    return None

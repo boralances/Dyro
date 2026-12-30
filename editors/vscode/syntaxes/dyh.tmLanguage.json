@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Dyro Human",
+  "scopeName": "source.dyh",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#effects" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#modes" },
+    { "include": "#numbers" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.number-sign.dyh", "match": "#.*$" }
+      ]
+    },
+    "strings": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.dyh",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            { "name": "constant.character.escape.dyh", "match": "\\\\." }
+          ]
+        }
+      ]
+    },
+    "effects": {
+      "patterns": [
+        { "name": "entity.name.tag.effect.dyh", "match": "!(pure|io|dom|async)\\b" }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.dyh",
+          "match": "\\b(pass|ref|own|mut|fn|async|await|struct|enum|match|import|extern|crate|features|from|state|style|view|text|if|elif|else|for|in|while|return|and|or|not|true|false)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.dyh",
+          "match": "\\b(int|float|bool|str|void|list|Map|Option|Result|Some|None|Ok|Err)\\b"
+        }
+      ]
+    },
+    "modes": {
+      "patterns": [
+        { "name": "storage.modifier.dyh", "match": "\\b(mut|own|ref|mutref)\\b" }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.dyh", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" }
+      ]
+    }
+  }
+}
