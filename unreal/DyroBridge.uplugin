@@ -1,0 +1,24 @@
+{
+    "FileVersion": 3,
+    "Version": 2,
+    "VersionName": "2.0",
+    "FriendlyName": "Dyro Bridge",
+    "Description": "Native Dyro gameplay functions, replicated components, GAS attributes, and UMG widgets",
+    "Category": "Scripting",
+    "CanContainContent": false,
+    "SupportedTargetPlatforms": ["Win64", "Linux", "Mac"],
+    "Modules": [
+        {
+            "Name": "DyroBridge",
+            "Type": "Runtime",
+            "LoadingPhase": "Default",
+            "PlatformAllowList": ["Win64", "Linux", "Mac"]
+        }
+    ],
+    "Plugins": [
+        {
+            "Name": "GameplayAbilities",
+            "Enabled": true
+        }
+    ]
+}

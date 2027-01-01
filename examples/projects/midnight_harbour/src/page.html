@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Midnight • New Year</title>
+  <link rel="icon" href="data:,">
+  <style>{{css}}
+    button:focus-visible,select:focus-visible,summary:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px }
+  </style>
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <canvas id="bay3d" style="width:100%;height:100%;pointer-events:none" hidden aria-hidden="true"></canvas>
+  <canvas id="particles" hidden aria-hidden="true"></canvas>
+  <header>
+    <b><i aria-hidden="true">✴</i>Midnight</b>
+    <small id="statusText"></small>
+    <button id="sound" aria-pressed="false">Enable sound</button>
+    <button id="expand" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+  </header>
+  <main>
+    <h1 id="heading"></h1>
+    <div id="digits" role="timer"></div>
+    <small id="scene"></small>
+  </main>
+  <div id="callout"></div>
+  <footer>
+    <select id="preview" aria-label="Preview a scene"><option value="-1">Preview effects</option></select>
+    <button id="midnight">Preview flyby</button>
+    <button id="live" hidden>Return to live</button>
+    <details id="controls">
+      <summary>Show settings</summary>
+      <div>
+        <label for="musicLevel">Music volume</label><input type="range" id="musicLevel" min="0" max="100" value="78">
+        <p id="fireInfo"><label for="fireLevel">Fireworks &amp; crowd</label><input type="range" id="fireLevel" min="0" max="100" value="80"></p>
+        <p id="musicInfo">Midnight Overture · 2:30</p>
+        <button id="fullShow">Play 2-minute flythrough</button>
+        <hr>
+        <select id="speaker" aria-label="English announcer voice"><option value="">Auto · deep voice</option></select>
+        <p id="voiceState">Enable sound to hear the countdown</p>
+        <button id="encore">Preview 360° orbit &amp; final drop</button>
+        <button id="goldPreview">Preview drone dive &amp; explosion</button>
+        <button id="demo">Jump to midnight</button>
+      </div>
+    </details>
+    <small id="zone"></small>
+  </footer>
+  <script type="application/octet-stream" id="pcm">{{pcm}}</script>
+  <script type="application/octet-stream" id="theme">{{theme}}</script>
+  <script type="application/octet-stream" id="stadium">{{stadium}}</script>
+  <script>
+    const binary = Uint8Array.from(atob('{{wasm}}'), c => c.charCodeAt(0));
+    window.dyroShow = new WebAssembly.Instance(new WebAssembly.Module(binary), {}).exports;
+  </script>
+  <script>{{renderer}}</script>
+  <script>{{effects}}</script>
+  <!-- {{license}} -->
+</body>
+</html>

@@ -1,0 +1,30 @@
+import std::http
+import std::sql
+import std::auth
+import std::json
+
+fn handle_api(own method: str, own path: str, own body: str, own auth_hdr: str) -> str:
+    secret = "live_e2e_secret"
+    if path == "/api/login" and method == "POST":
+        tok = std::auth::sign_token("bora", secret)
+        return std::http::json_ok(["{\"token\":\"", tok, "\",\"user\":\"bora\"}"].join(""))
+    if path == "/api/tasks" and method == "GET":
+        match std::sql::query_json("SELECT title FROM tasks ORDER BY title ASC"):
+            Ok(j):
+                return std::http::json_ok(j)
+            Err(e):
+                return std::http::json_err(500, e)
+    if path == "/api/tasks" and method == "POST":
+        match own std::json::get_str(body, "title"):
+            Some(t):
+                std::http::sse_push("tasks", t)
+                _r = std::sql::exec_params("INSERT INTO tasks (title) VALUES (?)", [t])
+                return std::http::json_ok("{\"ok\":true}")
+            None:
+                return std::http::json_err(400, "missing title")
+    return std::http::json_err(404, "not found")
+
+fn main():
+    _o = std::sql::open("live_e2e.sql")
+    _m = std::sql::migrate(1, "CREATE TABLE tasks (title)")
+    _s = std::http::serve(8790, "dist", |m, p, b, a| handle_api(m, p, b, a))

@@ -1,0 +1,40 @@
+state revenue: list[float] = [24.0, 38.0, 31.0, 52.0, 64.0, 78.0]
+state months: list[str] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"]
+state progress = 82.0
+
+fn boost():
+    if progress < 100.0:
+        progress += 6.0
+
+view GlassCard(title: str, badge: str, tone: str):
+    section(class="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col gap-4"):
+        div(class="flex items-center justify-between"):
+            h2(class="text-lg font-bold text-white"):
+                text(title)
+            ui_badge(badge, tone)
+        slot()
+
+view app():
+    main(class="min-h-screen bg-slate-950 text-white p-6 md:p-10"):
+        div(class="max-w-5xl mx-auto flex flex-col gap-6"):
+            header(class="flex items-center justify-between flex-wrap gap-4"):
+                div:
+                    p(class="text-xs uppercase tracking-widest text-cyan-400 font-bold"):
+                        text("DYRO v1.2  ·  SLOTS + GRADIENTS + SVG CHARTS + DEVTOOLS")
+                    h1(class="text-3xl font-extrabold"):
+                        text("Vanguard Analytics")
+                button(class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold px-5 py-2 rounded-lg cursor-pointer hover:scale-105 transition", on_click=boost):
+                    text("Boost Sprint +6%")
+
+            section(class="grid grid-cols-1 md:grid-cols-3 gap-4"):
+                ui_stat("ARR", "$936K", "+28%", "emerald")
+                ui_stat("Active Teams", "412", "LIVE", "cyan")
+                ui_stat("Latency", "4.2ms", "WASM", "amber")
+
+            GlassCard("Monthly Revenue (Slotted + Native SVG)", "ZERO JS", "cyan"):
+                ui_bar_chart(revenue, months, "#22d3ee")
+                ui_sparkline(revenue, "#34d399")
+                div(class="flex flex-col gap-2"):
+                    span(class="text-xs text-slate-400 font-semibold"):
+                        text("Q2 Milestone Progress")
+                    ui_progress(progress, 100.0, "emerald")

@@ -205,6 +205,7 @@ fn handle_examples(stream: &mut TcpStream) -> io::Result<()> {
             make_ex("CLI / Sum Even", EX_SUM_EVEN, false),
             make_ex("Map, Generics & Closures", EX_MAP_CLOSURES, false),
             make_ex("Counter + Todo (WASM Web App)", EX_COUNTER_TODO, true),
+            make_ex("Orbit / Three.js + Web Audio", include_str!("../examples/projects/orbit/src/main.dyh"), true),
             make_ex("Coin Collector (60 FPS Game)", EX_COIN_COLLECTOR, false),
         ]),
     )]);

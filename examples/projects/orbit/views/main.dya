@@ -1,0 +1,135 @@
+use std::three;
+use std::audio;
+
+state active: bool = false;
+state moving: bool = false;
+state muted: bool = false;
+state lines: bool = false;
+state label: str = "Knot";
+
+style {
+  "* { box-sizing: border-box; }"
+  "body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% 31%, #223255, #0c1222 55%, #080e1a); color: #f3f7ff; font: 16px system-ui, sans-serif; }"
+  "main { max-width: 850px; margin: auto; text-align: center; padding: 0 20px 28px; }"
+  "h1 { font-size: clamp(32px,5vw,60px); margin: 0; letter-spacing: -0.055em; }"
+  "p { color: #b6c5e2; line-height: 1.6; }"
+  "button { background: #1d2943; border: 1px solid #425574; color: #edf5ff; border-radius: 30px; font: 600 15px system-ui; padding: 12px 21px; margin: 5px; cursor: pointer; }"
+  "button:hover, button:focus-visible { border-color: #6ef3dc; background: #253a50; }"
+  ".start { position: absolute; inset: 0; display: grid; place-content: center; background: radial-gradient(circle at 50% 35%, #27355e, #0c1222 55%); }"
+  ".accent { background: #6ef3dc; border-color: #6ef3dc; color: #102337; }"
+  ".accent:hover, .accent:focus-visible { background: #a9fff2; }"
+  ".tag { font-size: 12px; font-weight: 700; letter-spacing: 0.22em; color: #6ef3dc; text-transform: uppercase; }"
+}
+
+fn shape(kind: ref str, tint: ref str) -> void !dom {
+  std::three::mesh(ref "core", ref kind, ref tint, own 1.0);
+  std::three::rotation(ref "core", own 0.35, own 0.4, own 0.2);
+  std::three::spin(ref "core", own 0.16, own 0.45, own 0.1);
+  std::three::wireframe(ref "core", own lines);
+}
+
+fn knot() -> void !dom {
+  shape(ref "knot", ref "#64f4d1");
+  label = "Knot";
+  std::audio::tone(own 420.0, own 0.09, own 0.18, own -0.45);
+}
+
+fn crystal() -> void !dom {
+  shape(ref "crystal", ref "#ff9565");
+  label = "Crystal";
+  std::audio::tone(own 280.0, own 0.12, own 0.2, own 0.0);
+}
+
+fn ring() -> void !dom {
+  shape(ref "torus", ref "#b69bff");
+  label = "Ring";
+  std::audio::tone(own 560.0, own 0.08, own 0.15, own 0.45);
+}
+
+fn begin() -> void !dom {
+  active = true;
+  std::audio::volume(own 0.6);
+  std::three::camera(own 0.0, own 0.0, own 5.4);
+  std::three::pause(own true);
+  knot();
+}
+
+fn toggle_motion() -> void !dom {
+  moving = !moving;
+  std::three::pause(own !moving);
+}
+
+fn toggle_audio() -> void !dom {
+  muted = !muted;
+  std::audio::mute(own muted);
+}
+
+fn toggle_lines() -> void !dom {
+  lines = !lines;
+  std::three::wireframe(ref "core", own lines);
+}
+
+view app() !dom {
+  el main() {
+    if (active) {
+      el p(class="tag") {
+        text("Orbit   /   Dyro");
+      }
+      el h1() {
+        text(label);
+      }
+      el p() {
+        text("Drag to rotate · Scroll to zoom · Double-click to reset");
+      }
+      el div() {
+        el button(on_click=knot) {
+          text("Knot");
+        }
+        el button(on_click=crystal) {
+          text("Crystal");
+        }
+        el button(on_click=ring) {
+          text("Ring");
+        }
+      }
+      el div() {
+        el button(on_click=toggle_motion) {
+          if (moving) {
+            text("Pause");
+          } else {
+            text("Spin");
+          }
+        }
+        el button(on_click=toggle_lines) {
+          if (lines) {
+            text("Solid");
+          } else {
+            text("Wireframe");
+          }
+        }
+        el button(on_click=toggle_audio) {
+          if (muted) {
+            text("Unmute");
+          } else {
+            text("Mute");
+          }
+        }
+      }
+    } else {
+      el section(class="start") {
+        el p(class="tag") {
+          text("Dyro   /   Spatial studies");
+        }
+        el h1() {
+          text("Orbit");
+        }
+        el p() {
+          text("Explore three forms with touch, motion and sound.");
+        }
+        el button(class="accent", on_click=begin) {
+          text("Start with sound");
+        }
+      }
+    }
+  }
+}

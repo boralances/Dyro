@@ -1,5 +1,7 @@
 # Standard library reference
 
+See the [media reference](media.md) for the browser-only `std::three` and `std::audio` modules.
+
 Signatures below use AI mode names. Replace T, K, V and E with concrete types. Methods are called on a receiver. Use `use std::fs;` in AI View or `import std::fs` in Human View to enable the corresponding namespace.
 
 ## Global operations

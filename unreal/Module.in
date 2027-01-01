@@ -1,0 +1,131 @@
+#include "DyroBridgeModule.h"
+#include "DyroLibrary.h"
+#include "Interfaces/IPluginManager.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+
+bool FDyroBridgeModule::LoadShadowCopy()
+{
+    if (SourceDllPath.IsEmpty() || !IFileManager::Get().FileExists(*SourceDllPath))
+    {
+        UE_LOG(LogTemp, Error, TEXT("Dyro: DyroLogic library not found at %s"), *SourceDllPath);
+        return false;
+    }
+    const FString ShadowDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("DyroLive"));
+    IFileManager::Get().MakeDirectory(*ShadowDir, true);
+    ++Generation;
+#if PLATFORM_WINDOWS
+    const FString Candidate = ShadowDir / FString::Printf(TEXT("DyroLogic_live_%d.dll"), Generation);
+#elif PLATFORM_LINUX
+    const FString Candidate = ShadowDir / FString::Printf(TEXT("libDyroLogic_live_%d.so"), Generation);
+#elif PLATFORM_MAC
+    const FString Candidate = ShadowDir / FString::Printf(TEXT("libDyroLogic_live_%d.dylib"), Generation);
+#endif
+    if (IFileManager::Get().Copy(*Candidate, *SourceDllPath, true, true) != COPY_OK)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("Dyro: Shadow copy failed, loading directly."));
+        Library = FPlatformProcess::GetDllHandle(*SourceDllPath);
+    }
+    else
+    {
+        LiveDllPath = Candidate;
+        Library = FPlatformProcess::GetDllHandle(*LiveDllPath);
+    }
+    LastTimestamp = IFileManager::Get().GetTimeStamp(*SourceDllPath);
+    if (!Library)
+    {
+        UE_LOG(LogTemp, Error, TEXT("Dyro: Failed to load DyroLogic library"));
+        return false;
+    }
+    UE_LOG(LogTemp, Display, TEXT("Dyro: Loaded DyroLogic (gen %d)"), Generation);
+    return true;
+}
+
+void FDyroBridgeModule::StartupModule()
+{
+    const auto Plugin = IPluginManager::Get().FindPlugin(TEXT("DyroBridge"));
+    if (Plugin.IsValid())
+    {
+#if PLATFORM_WINDOWS
+        SourceDllPath = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("ThirdParty/Win64/DyroLogic.dll"));
+#elif PLATFORM_LINUX
+        SourceDllPath = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("ThirdParty/Linux/libDyroLogic.so"));
+#elif PLATFORM_MAC
+        SourceDllPath = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir() / TEXT("ThirdParty/Mac/libDyroLogic.dylib"));
+#endif
+        LoadShadowCopy();
+    }
+    ReloadCmd = IConsoleManager::Get().RegisterConsoleCommand(
+        TEXT("Dyro.Reload"),
+        TEXT("Hot-reload DyroLogic shared library without restarting Unreal Editor."),
+        FConsoleCommandDelegate::CreateLambda([]() { FDyroBridgeModule::Reload(); }),
+        ECVF_Default
+    );
+}
+
+bool FDyroBridgeModule::Reload()
+{
+    auto& Bridge = FModuleManager::GetModuleChecked<FDyroBridgeModule>(TEXT("DyroBridge"));
+    if (Bridge.Library)
+    {
+        FPlatformProcess::FreeDllHandle(Bridge.Library);
+        Bridge.Library = nullptr;
+    }
+    return Bridge.LoadShadowCopy();
+}
+
+void FDyroBridgeModule::CheckAutoReload()
+{
+    auto& Bridge = FModuleManager::GetModuleChecked<FDyroBridgeModule>(TEXT("DyroBridge"));
+    if (Bridge.SourceDllPath.IsEmpty()) return;
+    const FDateTime Current = IFileManager::Get().GetTimeStamp(*Bridge.SourceDllPath);
+    if (Current > Bridge.LastTimestamp)
+    {
+        Reload();
+    }
+}
+
+void* FDyroBridgeModule::Resolve(const TCHAR* Symbol)
+{
+    auto& Bridge = FModuleManager::GetModuleChecked<FDyroBridgeModule>(TEXT("DyroBridge"));
+    return Bridge.Library ? FPlatformProcess::GetDllExport(Bridge.Library, Symbol) : nullptr;
+}
+
+void FDyroBridgeModule::FreeStr(char* Ptr, uint64 Len)
+{
+    using Fn = void (*)(char*, uint64);
+    if (const auto F = reinterpret_cast<Fn>(Resolve(TEXT("dyro_free_str"))))
+    {
+        F(Ptr, Len);
+    }
+}
+
+void FDyroBridgeModule::FreeVec(void* Ptr, uint64 Len, uint64 ElemSize)
+{
+    using Fn = void (*)(void*, uint64, uint64);
+    if (const auto F = reinterpret_cast<Fn>(Resolve(TEXT("dyro_free_vec"))))
+    {
+        F(Ptr, Len, ElemSize);
+    }
+}
+
+void FDyroBridgeModule::ShutdownModule()
+{
+    if (ReloadCmd)
+    {
+        IConsoleManager::Get().UnregisterConsoleObject(ReloadCmd);
+        ReloadCmd = nullptr;
+    }
+    if (Library) FPlatformProcess::FreeDllHandle(Library);
+    Library = nullptr;
+}
+
+IMPLEMENT_MODULE(FDyroBridgeModule, DyroBridge)
+
+bool UDyroLibrary::Dyro_Reload()
+{
+    return FDyroBridgeModule::Reload();
+}

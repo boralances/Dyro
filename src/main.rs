@@ -5,7 +5,7 @@ use std::process::{self, Command};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dyro::backend::{
-    build_wasm, build_with_cargo, compile_to_native, emit_rust_program, emit_rust_test_harness,
+    build_with_cargo, compile_to_native, emit_rust_program, emit_rust_test_harness,
     emit_wasm_rust, generate_cargo_project, generate_wasm_cargo_project,
 };
 use dyro::diag::{format_json_report, Diagnostic};
@@ -18,7 +18,7 @@ fn usage() {
     eprintln!(
         "Dyro v0.8 — Dual-Representation Programming Language\n\n\
          USAGE:\n\
-           dyro new     <name> [--template cli|web|game] [--view dyh|dya]\n\
+           dyro new     <name> [--template cli|web|game|orbit|unreal] [--view dyh|dya]\n\
            dyro add     <crate[@ver]> [--version <ver>] [--features <f1,f2>]\n\
            dyro fmt     [<path>] [--check]\n\
            dyro test    [<path>] [--json]\n\
@@ -27,8 +27,9 @@ fn usage() {
            dyro mcp     (Model Context Protocol server over stdio)\n\
            dyro studio  [--port <port>] (Launch local dual-pane IDE)\n\
            dyro convert <input.dyh|.dya> [-o <output>]\n\
-           dyro check   [<input.dyh|.dya>] [--json]\n\
-           dyro build   [<input.dyh|.dya>] [--target native|wasm] [-o <output>] [--emit-rs] [--emit-cargo <dir>]\n\
+           dyro capabilities [--json] [--probe]\n\
+           dyro check   [<input.dyh|.dya>] [--target native|wasm|html|unreal] [--json]\n\
+           dyro build   [<input.dyh|.dya>] [--target native|wasm|html|unreal] [-o <output>] [--emit-rs] [--emit-cargo <dir>]\n\
            dyro run     [<input.dyh|.dya>] [-- <args>...]\n\
            dyro ir      <input.dyh|.dya>"
     );
@@ -67,6 +68,8 @@ fn main() {
     }
 
     match args[1].as_str() {
+        "--version" | "version" | "-V" => println!("dyro {} (browser ABI 2)", env!("CARGO_PKG_VERSION")),
+        "capabilities" => capabilities(&args[2..]),
         "new" => cmd_new(&args[2..]),
         "add" => cmd_add(&args[2..]),
         "fmt" => cmd_fmt(&args[2..]),
@@ -114,6 +117,7 @@ fn main() {
         "convert" => cmd_convert(&args[2..]),
         "check" => cmd_check(&args[2..]),
         "build" => cmd_build(&args[2..]),
+        "serve" => cmd_run(&args[2..]),
         "run" => cmd_run(&args[2..]),
         "ir" => cmd_ir(&args[2..]),
         "-h" | "--help" | "help" => usage(),
@@ -161,6 +165,8 @@ fn cmd_new(args: &[String]) {
             "native",
             "import std::env\n\nfn greet(who: str) -> str:\n    return who\n\nfn main():\n    args = std::env::args()\n    if args.len() > 1:\n        print(greet(args[1]))\n    else:\n        print(\"Hello from Dyro!\")\n",
         ),
+        "orbit" => ("wasm", include_str!("../examples/projects/orbit/src/main.dyh")),
+        "unreal" => ("unreal", include_str!("../examples/unreal/gameplay.dyh")),
         "web" => (
             "wasm",
             "state count = 0\n\nstyle:\n    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 2rem auto; }\n    button { padding: 0.4rem 0.8rem; cursor: pointer; }\n\nfn inc():\n    count += 1\n\nview app():\n    div(class=\"app\"):\n        h1:\n            text(\"Dyro Web App\")\n        button(on_click=inc):\n            text(\"+\")\n        span:\n            text(count)\n",
@@ -171,7 +177,7 @@ fn cmd_new(args: &[String]) {
         ),
         other => {
             eprintln!(
-                "error: unknown template `{}` (expected `cli`, `web`, or `game`)",
+                "error: unknown template `{}` (expected cli, web, game, orbit or unreal)",
                 other
             );
             process::exit(1);
@@ -221,7 +227,7 @@ fn cmd_add(args: &[String]) {
         process::exit(1);
     }
     let raw_spec = &args[0];
-    let (crate_name, mut version) = if let Some(at) = raw_spec.find('@') {
+    let (mut crate_name, mut version) = if let Some(at) = raw_spec.find('@') {
         (
             raw_spec[..at].to_string(),
             raw_spec[at + 1..].to_string(),
@@ -230,6 +236,15 @@ fn cmd_add(args: &[String]) {
         (raw_spec.clone(), "*".to_string())
     };
     let mut features: Vec<String> = Vec::new();
+    if raw_spec == "sqlite" {
+        crate_name = "rusqlite".to_string();
+        version = "0.32".to_string();
+        features = vec!["bundled".to_string()];
+    } else if raw_spec == "postgres" {
+        crate_name = "sqlx".to_string();
+        version = "0.8".to_string();
+        features = vec!["runtime-tokio".to_string(), "postgres".to_string()];
+    }
     let mut i = 1;
     while i < args.len() {
         if args[i] == "--version" && i + 1 < args.len() {
@@ -574,17 +589,55 @@ fn cmd_convert(args: &[String]) {
     }
 }
 
+fn capabilities(args: &[String]) {
+    let mut probe = "null";
+    if args.iter().any(|a|a=="--probe") {
+        let dir=env::temp_dir().join(format!("dyro-probe-{}-{}",process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        fs::create_dir(&dir).expect("create HTML probe directory");
+        let src=dir.join("probe.dyh");
+        let output=dir.join("probe.html");
+        fs::write(&src,"view app():\n    text(\"ready\")\n").unwrap();
+        let p=load_program_from_file(&src).unwrap();
+        let test=dyro::backend::html::build(&p,"probe",&output);
+        if let Err(e)=&test {eprintln!("{e}");}
+        probe=if test.is_ok() && fs::read_to_string(&output).is_ok_and(|s|s.contains("module_or_path:bytes")){"true"}else{"false"};
+        let _=fs::remove_dir_all(dir);
+    }
+    println!("{}",dyro::media::capabilities(probe=="true",probe!="null"));
+    if probe=="false"{process::exit(1)}
+}
+
+fn validate_target(p:&dyro::loader::Program, target:&str, path:&Path) -> Result<(),Vec<Diagnostic>> {
+    use dyro::diag::Span;
+    let result = match target {
+        "wasm" | "html" | "static" => dyro::backend::wasm::checked_source(p).and_then(|_|{
+            if (target=="html" || target=="static") && p.entry.views.is_empty() {
+                Err(Diagnostic::error("WEB001","HTML export requires a web view",Span::default()).with_hint("Try dyro new demo --template web"))
+            } else { Ok(()) }
+        }),
+        "native" if p.entry.uses_browser_media()=>Err(Diagnostic::error("WEB004","browser media requires --target wasm or html",Span::default())),
+        "native"=>Ok(()),
+        "unreal"=>dyro::backend::unreal::generate(p).map(|_|()).map_err(|e|Diagnostic::error("UE001",e,Span::default())),
+        _=>Err(Diagnostic::error("TARGET001",format!("unknown target {target}"),Span::default())),
+    };
+    result.map_err(|mut d|{
+        d.file=Some(path.display().to_string());
+        d.message=format!("[{target}] {}",d.message);
+        vec![d]
+    })
+}
+
 fn cmd_check(args: &[String]) {
     let mut input: Option<PathBuf> = None;
     let mut json_mode = false;
-    for arg in args {
-        if arg == "--json" {
-            json_mode = true;
-        } else if input.is_none() {
-            input = Some(PathBuf::from(arg));
-        } else {
-            eprintln!("error: unexpected argument `{}`", arg);
-            process::exit(1);
+    let mut target = None;
+    let mut it=args.iter();
+    while let Some(arg)=it.next() {
+        match arg.as_str() {
+            "--json"=>json_mode=true,
+            "--target"=>target=Some(it.next().unwrap_or_else(||{eprintln!("missing --target value");process::exit(1)})),
+            _ if input.is_none()=>input=Some(PathBuf::from(arg)),
+            _=>{eprintln!("unexpected argument {arg}");process::exit(1)}
         }
     }
     let input = match input {
@@ -598,7 +651,10 @@ fn cmd_check(args: &[String]) {
         },
     };
 
-    match load_program_from_file(&input) {
+    match load_program_from_file(&input).and_then(|p|match target {
+        Some(t)=>validate_target(&p,t,&input),
+        None=>Ok(())
+    }) {
         Ok(_) => {
             if json_mode {
                 println!("{}", format_json_report(true, &[]));
@@ -622,6 +678,7 @@ fn cmd_build(args: &[String]) {
     let mut output: Option<PathBuf> = None;
     let mut target: Option<String> = None;
     let mut emit_rs = false;
+    let mut dev_mode = false;
     let mut emit_cargo: Option<PathBuf> = None;
     let mut i = 0;
     while i < args.len() {
@@ -633,6 +690,9 @@ fn cmd_build(args: &[String]) {
             i += 2;
         } else if args[i] == "--emit-rs" {
             emit_rs = true;
+            i += 1;
+        } else if args[i] == "--dev" {
+            dev_mode = true;
             i += 1;
         } else if args[i] == "--emit-cargo" && i + 1 < args.len() {
             emit_cargo = Some(PathBuf::from(&args[i + 1]));
@@ -679,7 +739,42 @@ fn cmd_build(args: &[String]) {
         }
     };
 
-    if target == "wasm" {
+    if matches!(target.as_str(),"wasm"|"html"|"static") {
+        if let Err(errors)=validate_target(&program,&target,&input_path) { print_diags(&errors);process::exit(1); }
+    }
+    if target == "unreal" {
+        if emit_rs || emit_cargo.is_some() {
+            eprintln!("error: the Unreal target generates a plugin directory, not an intermediate project");
+            process::exit(1);
+        }
+        let dir = output.unwrap_or_else(|| PathBuf::from("DyroBridge"));
+        if let Err(e) = dyro::backend::unreal::build_with_options(&program, &dir, dev_mode) {
+            eprintln!("error: {}", e);
+            process::exit(1);
+        }
+        println!("Generated Win64 Unreal plugin in {}", dir.display());
+        return;
+    }
+    if target == "static" {
+        let path = output.unwrap_or_else(|| PathBuf::from("index.html"));
+        let web = std::env::current_dir()
+            .ok()
+            .and_then(|d| Manifest::find_nearest(&d))
+            .and_then(|p| Manifest::load(&p).ok())
+            .map(|m| m.web)
+            .unwrap_or_default();
+        let page = dyro::backend::ssr::build_static_html(&program, &project_name, &web);
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Err(e) = fs::write(&path, page) {
+            eprintln!("error: failed to write `{}`: {}", path.display(), e);
+            process::exit(1);
+        }
+        println!("Exported zero-WASM static HTML to {}", path.display());
+        return;
+    }
+    if target == "wasm" || target == "html" {
         if let Some(cargo_dir) = emit_cargo {
             if let Err(e) = generate_wasm_cargo_project(&program, &project_name, &cargo_dir) {
                 eprintln!("error: {}", e);
@@ -699,14 +794,23 @@ fn cmd_build(args: &[String]) {
             }
             return;
         }
+        if target == "html" {
+            let path = output.unwrap_or_else(|| PathBuf::from("index.html"));
+            if let Err(e) = dyro::backend::html::build_with_options(&program, &project_name, &path, dev_mode) {
+                eprintln!("error: {}", e);
+                process::exit(1);
+            }
+            println!("Exported standalone HTML to {}", path.display());
+            return;
+        }
         let dist_dir = output.unwrap_or_else(|| PathBuf::from("dist"));
-        if let Err(e) = build_wasm(&program, &project_name, &dist_dir) {
+        if let Err(e) = dyro::backend::wasm::build_wasm_with_options(&program, &project_name, &dist_dir, dev_mode) {
             eprintln!("error: {}", e);
             process::exit(1);
         }
         return;
     } else if target != "native" {
-        eprintln!("error: unknown target `{}` (expected `native` or `wasm`)", target);
+        eprintln!("error: unknown target `{}` (expected native, wasm, html or unreal)", target);
         process::exit(1);
     }
 

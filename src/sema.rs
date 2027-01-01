@@ -72,6 +72,7 @@ fn analyze(
         structs: HashMap::new(),
         enums: HashMap::new(),
         fns: HashMap::new(),
+        views: HashMap::new(),
         states: HashMap::new(),
         active_type_params: HashSet::new(),
         imported_std: HashSet::new(),
@@ -92,6 +93,7 @@ struct Analyzer {
     structs: HashMap<String, StructInfo>,
     enums: HashMap<String, Vec<(String, Vec<Type>)>>,
     fns: HashMap<String, FnSig>,
+    views: HashMap<String, Vec<ir::Param>>,
     states: HashMap<String, Type>,
     active_type_params: HashSet<String>,
     imported_std: HashSet<String>,
@@ -268,11 +270,290 @@ impl Analyzer {
                     mk(vec![("ms", PassMode::Own, Type::Int)], Type::Void, Effect::Io),
                 );
             }
-            "web" => {
+            "sql" => {
                 self.fns.insert(
-                    "std::web::log".to_string(),
-                    mk(vec![("msg", PassMode::Ref, Type::Str)], Type::Void, Effect::Dom),
+                    "std::sql::open".to_string(),
+                    mk(vec![("path", PassMode::Ref, Type::Str)], Type::Result(Box::new(Type::Void), Box::new(Type::Str)), Effect::Io),
                 );
+                self.fns.insert(
+                    "std::sql::migrate".to_string(),
+                    mk(vec![("version", PassMode::Own, Type::Int), ("sql", PassMode::Ref, Type::Str)], Type::Result(Box::new(Type::Bool), Box::new(Type::Str)), Effect::Io),
+                );
+                self.fns.insert(
+                    "std::sql::exec".to_string(),
+                    mk(vec![("sql", PassMode::Ref, Type::Str)], Type::Result(Box::new(Type::Int), Box::new(Type::Str)), Effect::Io),
+                );
+                self.fns.insert(
+                    "std::sql::query_json".to_string(),
+                    mk(vec![("sql", PassMode::Ref, Type::Str)], Type::Result(Box::new(Type::Str), Box::new(Type::Str)), Effect::Io),
+                );
+                self.fns.insert(
+                    "std::sql::count".to_string(),
+                    mk(vec![("table", PassMode::Ref, Type::Str)], Type::Int, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::sql::exec_params".to_string(),
+                    mk(
+                        vec![("sql", PassMode::Ref, Type::Str), ("params", PassMode::Ref, Type::List(Box::new(Type::Str)))],
+                        Type::Result(Box::new(Type::Int), Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::sql::query_params".to_string(),
+                    mk(
+                        vec![("sql", PassMode::Ref, Type::Str), ("params", PassMode::Ref, Type::List(Box::new(Type::Str)))],
+                        Type::Result(Box::new(Type::Str), Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::sql::begin".to_string(),
+                    mk(vec![], Type::Result(Box::new(Type::Void), Box::new(Type::Str)), Effect::Io),
+                );
+                self.fns.insert(
+                    "std::sql::commit".to_string(),
+                    mk(vec![], Type::Result(Box::new(Type::Void), Box::new(Type::Str)), Effect::Io),
+                );
+                self.fns.insert(
+                    "std::sql::rollback".to_string(),
+                    mk(vec![], Type::Result(Box::new(Type::Void), Box::new(Type::Str)), Effect::Io),
+                );
+            }
+            "ue" => {
+                self.fns.insert(
+                    "std::ue::log".to_string(),
+                    mk(vec![("msg", PassMode::Ref, Type::Str)], Type::Void, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::hud_text".to_string(),
+                    mk(vec![("msg", PassMode::Ref, Type::Str), ("seconds", PassMode::Own, Type::Float)], Type::Void, Effect::Io),
+                );
+                for n in [
+                    "get_location_x", "get_location_y", "get_location_z",
+                    "get_rotation_pitch", "get_rotation_yaw", "get_rotation_roll",
+                ] {
+                    self.fns.insert(format!("std::ue::{}", n), mk(vec![], Type::Float, Effect::Io));
+                }
+                self.fns.insert(
+                    "std::ue::set_location".to_string(),
+                    mk(vec![("x", PassMode::Own, Type::Float), ("y", PassMode::Own, Type::Float), ("z", PassMode::Own, Type::Float)], Type::Void, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::add_offset".to_string(),
+                    mk(vec![("dx", PassMode::Own, Type::Float), ("dy", PassMode::Own, Type::Float), ("dz", PassMode::Own, Type::Float)], Type::Void, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::set_rotation".to_string(),
+                    mk(vec![("pitch", PassMode::Own, Type::Float), ("yaw", PassMode::Own, Type::Float), ("roll", PassMode::Own, Type::Float)], Type::Void, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::spawn_actor".to_string(),
+                    mk(vec![("class_path", PassMode::Ref, Type::Str), ("x", PassMode::Own, Type::Float), ("y", PassMode::Own, Type::Float), ("z", PassMode::Own, Type::Float)], Type::Bool, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::destroy_owner".to_string(),
+                    mk(vec![], Type::Void, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::line_trace".to_string(),
+                    mk(
+                        vec![
+                            ("x1", PassMode::Own, Type::Float), ("y1", PassMode::Own, Type::Float), ("z1", PassMode::Own, Type::Float),
+                            ("x2", PassMode::Own, Type::Float), ("y2", PassMode::Own, Type::Float), ("z2", PassMode::Own, Type::Float),
+                        ],
+                        Type::Bool,
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::ue::apply_damage".to_string(),
+                    mk(vec![("amount", PassMode::Own, Type::Float)], Type::Void, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::ue::is_server".to_string(),
+                    mk(vec![], Type::Bool, Effect::Io),
+                );
+            }
+            "http" => {
+                let handler_ty = Type::Fn {
+                    params: vec![Type::Str, Type::Str, Type::Str, Type::Str],
+                    ret: Box::new(Type::Str),
+                    effect: Effect::Io,
+                };
+                self.fns.insert(
+                    "std::http::serve".to_string(),
+                    mk(
+                        vec![
+                            ("port", PassMode::Own, Type::Int),
+                            ("static_dir", PassMode::Ref, Type::Str),
+                            ("handler", PassMode::Own, handler_ty),
+                        ],
+                        Type::Result(Box::new(Type::Void), Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::http::json_ok".to_string(),
+                    mk(vec![("body", PassMode::Ref, Type::Str)], Type::Str, Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::http::json_err".to_string(),
+                    mk(
+                        vec![("status", PassMode::Own, Type::Int), ("msg", PassMode::Ref, Type::Str)],
+                        Type::Str,
+                        Effect::Pure,
+                    ),
+                );
+                self.fns.insert(
+                    "std::http::html_ok".to_string(),
+                    mk(vec![("body", PassMode::Ref, Type::Str)], Type::Str, Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::http::text_ok".to_string(),
+                    mk(vec![("body", PassMode::Ref, Type::Str)], Type::Str, Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::http::query_param".to_string(),
+                    mk(vec![("path", PassMode::Ref, Type::Str), ("key", PassMode::Ref, Type::Str)], Type::Str, Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::http::sse_push".to_string(),
+                    mk(vec![("channel", PassMode::Ref, Type::Str), ("data", PassMode::Ref, Type::Str)], Type::Void, Effect::Io),
+                );
+            }
+            "auth" => {
+                self.fns.insert(
+                    "std::auth::hash_password".to_string(),
+                    mk(
+                        vec![("password", PassMode::Ref, Type::Str), ("salt", PassMode::Ref, Type::Str)],
+                        Type::Str,
+                        Effect::Pure,
+                    ),
+                );
+                self.fns.insert(
+                    "std::auth::verify_password".to_string(),
+                    mk(
+                        vec![
+                            ("password", PassMode::Ref, Type::Str),
+                            ("salt", PassMode::Ref, Type::Str),
+                            ("hash", PassMode::Ref, Type::Str),
+                        ],
+                        Type::Bool,
+                        Effect::Pure,
+                    ),
+                );
+                self.fns.insert(
+                    "std::auth::sign_token".to_string(),
+                    mk(
+                        vec![("payload", PassMode::Ref, Type::Str), ("secret", PassMode::Ref, Type::Str)],
+                        Type::Str,
+                        Effect::Pure,
+                    ),
+                );
+                self.fns.insert(
+                    "std::auth::verify_token".to_string(),
+                    mk(
+                        vec![("token", PassMode::Ref, Type::Str), ("secret", PassMode::Ref, Type::Str)],
+                        Type::Option(Box::new(Type::Str)),
+                        Effect::Pure,
+                    ),
+                );
+            }
+            "db" => {
+                self.fns.insert(
+                    "std::db::open".to_string(),
+                    mk(
+                        vec![("path", PassMode::Ref, Type::Str)],
+                        Type::Result(Box::new(Type::Void), Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::db::get".to_string(),
+                    mk(
+                        vec![("key", PassMode::Ref, Type::Str)],
+                        Type::Option(Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::db::set".to_string(),
+                    mk(
+                        vec![("key", PassMode::Ref, Type::Str), ("val", PassMode::Ref, Type::Str)],
+                        Type::Result(Box::new(Type::Void), Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+                self.fns.insert(
+                    "std::db::delete".to_string(),
+                    mk(vec![("key", PassMode::Ref, Type::Str)], Type::Bool, Effect::Io),
+                );
+                self.fns.insert(
+                    "std::db::keys".to_string(),
+                    mk(
+                        vec![("prefix", PassMode::Ref, Type::Str)],
+                        Type::List(Box::new(Type::Str)),
+                        Effect::Io,
+                    ),
+                );
+            }
+            "json" => {
+                self.fns.insert(
+                    "std::json::get_str".to_string(),
+                    mk(vec![("json", PassMode::Ref, Type::Str), ("path", PassMode::Ref, Type::Str)], Type::Option(Box::new(Type::Str)), Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::json::get_int".to_string(),
+                    mk(vec![("json", PassMode::Ref, Type::Str), ("path", PassMode::Ref, Type::Str)], Type::Option(Box::new(Type::Int)), Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::json::get_float".to_string(),
+                    mk(vec![("json", PassMode::Ref, Type::Str), ("path", PassMode::Ref, Type::Str)], Type::Option(Box::new(Type::Float)), Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::json::get_bool".to_string(),
+                    mk(vec![("json", PassMode::Ref, Type::Str), ("path", PassMode::Ref, Type::Str)], Type::Option(Box::new(Type::Bool)), Effect::Pure),
+                );
+                self.fns.insert(
+                    "std::json::array_len".to_string(),
+                    mk(vec![("json", PassMode::Ref, Type::Str), ("path", PassMode::Ref, Type::Str)], Type::Int, Effect::Pure),
+                );
+            }
+            "three" | "audio" | "web" => {
+                for api in crate::media::bindings().iter().filter(|b| b.module == std_mod) {
+                    self.fns.insert(api.path(), mk(api.params.clone(), api.result.clone(), Effect::Dom));
+                }
+                if std_mod == "web" {
+                    self.fns.insert(
+                        "std::web::log".to_string(),
+                        mk(vec![("msg", PassMode::Ref, Type::Str)], Type::Void, Effect::Dom),
+                    );
+                    self.fns.insert(
+                        "std::web::fetch_get".to_string(),
+                        FnSig {
+                            is_async: true,
+                            type_params: vec![],
+                            params: vec![("url".to_string(), PassMode::Ref, Type::Str)],
+                            ret_type: Type::Result(Box::new(Type::Str), Box::new(Type::Str)),
+                            effect: Effect::Async,
+                        },
+                    );
+                    self.fns.insert(
+                        "std::web::fetch_post".to_string(),
+                        FnSig {
+                            is_async: true,
+                            type_params: vec![],
+                            params: vec![
+                                ("url".to_string(), PassMode::Ref, Type::Str),
+                                ("body".to_string(), PassMode::Ref, Type::Str),
+                                ("content_type".to_string(), PassMode::Ref, Type::Str),
+                            ],
+                            ret_type: Type::Result(Box::new(Type::Str), Box::new(Type::Str)),
+                            effect: Effect::Async,
+                        },
+                    );
+                }
             }
             _ => {}
         }
@@ -320,16 +601,15 @@ impl Analyzer {
         // Pass 0: register imports (virtual std::* and user modules)
         let mut ir_imports = Vec::new();
         for imp in &module.imports {
-            if imp.path.len() == 2 && imp.path[0] == "std" {
-                let sub = imp.path[1].as_str();
-                if matches!(sub, "fs" | "env" | "math" | "time" | "web") {
+            if let Some(sub) = imp.standard_module() {
+                if matches!(sub, "fs" | "env" | "math" | "time" | "json" | "http" | "auth" | "db" | "sql" | "ue" | "web" | "three" | "audio") {
                     self.register_std_module(sub);
                 } else {
                     self.error(
                         "E0111",
                         format!("unknown standard library module `std::{}`", sub),
                         imp.span,
-                        Some("available std modules: `std::fs`, `std::env`, `std::math`, `std::time`, `std::web`"),
+                        Some("available std modules: fs, env, math, time, web, three, audio"),
                     );
                 }
             } else if imp.path.len() == 1 && imp.path[0] == "game" {
@@ -570,6 +850,48 @@ impl Analyzer {
             });
         }
 
+        // Register extern js fns
+        let mut ir_extern_js_fns = Vec::new();
+        for ejf in &module.extern_js_fns {
+            let ret_type = ejf
+                .ret_type
+                .as_ref()
+                .map(|t| self.resolve_type(t, ejf.span))
+                .unwrap_or(Type::Void);
+            let effect = ejf.effect.unwrap_or(Effect::Dom);
+            let mut params = Vec::new();
+            let mut ir_params = Vec::new();
+            for p in &ejf.params {
+                let rty = self.resolve_type(&p.ty, p.span);
+                let pmode = p.mode.unwrap_or_else(|| {
+                    if rty.is_copy() { PassMode::Own } else { PassMode::Ref }
+                });
+                params.push((p.name.clone(), pmode, rty.clone()));
+                ir_params.push(ir::Param {
+                    name: p.name.clone(),
+                    mode: pmode,
+                    ty: rty,
+                });
+            }
+            self.fns.insert(
+                ejf.name.clone(),
+                FnSig {
+                    is_async: false,
+                    type_params: vec![],
+                    params,
+                    ret_type: ret_type.clone(),
+                    effect,
+                },
+            );
+            ir_extern_js_fns.push(ir::ExternJsFnDecl {
+                module: ejf.module.clone(),
+                name: ejf.name.clone(),
+                params: ir_params,
+                ret_type,
+                effect,
+            });
+        }
+
         // Pass 1.5: register reactive `state` declarations
         let mut ir_states = Vec::new();
         let dummy_sig = FnSig {
@@ -769,7 +1091,93 @@ impl Analyzer {
             }
         }
 
-        // Pass 4: check & lower declarative `view` blocks
+        // Pass 4: register built-in UI/chart primitives & user view signatures, then check views
+        self.views.insert(
+            "ui_badge".to_string(),
+            vec![
+                ir::Param { name: "label".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "tone".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_progress".to_string(),
+            vec![
+                ir::Param { name: "value".to_string(), mode: PassMode::Own, ty: Type::Float },
+                ir::Param { name: "max".to_string(), mode: PassMode::Own, ty: Type::Float },
+                ir::Param { name: "tone".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_bar_chart".to_string(),
+            vec![
+                ir::Param { name: "values".to_string(), mode: PassMode::Ref, ty: Type::List(Box::new(Type::Float)) },
+                ir::Param { name: "labels".to_string(), mode: PassMode::Ref, ty: Type::List(Box::new(Type::Str)) },
+                ir::Param { name: "color".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_sparkline".to_string(),
+            vec![
+                ir::Param { name: "values".to_string(), mode: PassMode::Ref, ty: Type::List(Box::new(Type::Float)) },
+                ir::Param { name: "color".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_alert".to_string(),
+            vec![
+                ir::Param { name: "title".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "body".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "tone".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_stat".to_string(),
+            vec![
+                ir::Param { name: "label".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "value".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "delta".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "tone".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_table".to_string(),
+            vec![
+                ir::Param { name: "headers".to_string(), mode: PassMode::Ref, ty: Type::List(Box::new(Type::Str)) },
+                ir::Param { name: "rows".to_string(), mode: PassMode::Ref, ty: Type::List(Box::new(Type::List(Box::new(Type::Str)))) },
+            ],
+        );
+        self.views.insert(
+            "ui_modal".to_string(),
+            vec![
+                ir::Param { name: "open".to_string(), mode: PassMode::Own, ty: Type::Bool },
+                ir::Param { name: "title".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "body".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        self.views.insert(
+            "ui_toast".to_string(),
+            vec![
+                ir::Param { name: "visible".to_string(), mode: PassMode::Own, ty: Type::Bool },
+                ir::Param { name: "message".to_string(), mode: PassMode::Ref, ty: Type::Str },
+                ir::Param { name: "tone".to_string(), mode: PassMode::Ref, ty: Type::Str },
+            ],
+        );
+        for v in &module.views {
+            let mut vparams = Vec::new();
+            for p in &v.params {
+                let rty = self.resolve_type(&p.ty, p.span);
+                let pmode = p.mode.unwrap_or_else(|| {
+                    if rty.is_copy() { PassMode::Own } else { PassMode::Ref }
+                });
+                vparams.push(ir::Param {
+                    name: p.name.clone(),
+                    mode: pmode,
+                    ty: rty,
+                });
+            }
+            self.views.insert(v.name.clone(), vparams);
+        }
+
         let mut ir_views = Vec::new();
         for v in &module.views {
             ir_views.push(self.analyze_view(v));
@@ -780,6 +1188,7 @@ impl Analyzer {
             extern_crates: ir_extern_crates,
             extern_fns: ir_extern_fns,
             extern_c_fns: ir_extern_c_fns,
+            extern_js_fns: ir_extern_js_fns,
             states: ir_states,
             styles: ir_styles,
             structs: ir_structs,
@@ -790,10 +1199,14 @@ impl Analyzer {
     }
 
     fn analyze_view(&mut self, v: &ast::ViewDecl) -> ir::ViewDecl {
+        let ir_params = self.views.get(&v.name).cloned().unwrap_or_default();
         let view_sig = FnSig {
             is_async: false,
             type_params: vec![],
-            params: Vec::new(),
+            params: ir_params
+                .iter()
+                .map(|p| (p.name.clone(), p.mode, p.ty.clone()))
+                .collect(),
             ret_type: Type::Void,
             effect: Effect::Dom,
         };
@@ -809,9 +1222,22 @@ impl Analyzer {
                 },
             );
         }
+        scopes.push(HashMap::new());
+        for p in &ir_params {
+            scopes.last_mut().unwrap().insert(
+                p.name.clone(),
+                VarInfo {
+                    ty: p.ty.clone(),
+                    mutability: Mutability::Immut,
+                    pass_mode: p.mode,
+                    moved: false,
+                },
+            );
+        }
         let body = self.analyze_ui_nodes(&v.body, &mut scopes, &view_sig);
         ir::ViewDecl {
             name: v.name.clone(),
+            params: ir_params,
             body,
         }
     }
@@ -864,7 +1290,7 @@ impl Analyzer {
                             );
                         }
                         Some(hsig) => {
-                            if hsig.effect != Effect::Dom {
+                            if hsig.effect != Effect::Dom && hsig.effect != Effect::Async {
                                 self.error(
                                     "E0106",
                                     format!(
@@ -1020,6 +1446,74 @@ impl Analyzer {
                     else_nodes: ir_else,
                 })
             }
+            ast::UiNodeKind::Slot => Some(ir::UiNode::Slot),
+            ast::UiNodeKind::ComponentCall { name, args, children } => {
+                let Some(expected_params) = self.views.get(name).cloned() else {
+                    self.error(
+                        "E0102",
+                        format!("undefined view component `{}`", name),
+                        node.span,
+                        None,
+                    );
+                    return None;
+                };
+                if args.len() != expected_params.len() {
+                    self.error(
+                        "E0101",
+                        format!(
+                            "component `{}` expects {} argument(s), got {}",
+                            name,
+                            expected_params.len(),
+                            args.len()
+                        ),
+                        node.span,
+                        None,
+                    );
+                    return None;
+                }
+                let mut ir_args = Vec::new();
+                for (arg, param) in args.iter().zip(expected_params.iter()) {
+                    let ir_e = self.analyze_expr(&arg.expr, scopes, view_sig, Some(&param.ty))?;
+                    if ir_e.ty != param.ty {
+                        self.error(
+                            "E0101",
+                            format!(
+                                "component `{}` parameter `{}` expects `{}`, got `{}`",
+                                name, param.name, param.ty, ir_e.ty
+                            ),
+                            arg.span,
+                            None,
+                        );
+                    }
+                    let mode = match arg.mode {
+                        Some(m) => {
+                            if m != param.mode {
+                                self.error(
+                                    "E0105",
+                                    format!(
+                                        "component `{}` parameter `{}` expects `{}` mode, got `{}`",
+                                        name,
+                                        param.name,
+                                        param.mode.as_str(),
+                                        m.as_str()
+                                    ),
+                                    arg.span,
+                                    None,
+                                );
+                            }
+                            m
+                        }
+                        None => param.mode,
+                    };
+                    ir_args.push(ir::CallArg { mode, expr: ir_e });
+                }
+                let ir_children = self.analyze_ui_nodes(children, scopes, view_sig);
+                Some(ir::UiNode::ComponentCall {
+                    name: name.clone(),
+                    args: ir_args,
+                    children: ir_children,
+                })
+            }
         }
     }
 
@@ -1169,7 +1663,7 @@ impl Analyzer {
                         return None;
                     }
                     if let Some(info) = Self::lookup_var_mut(scopes, name) {
-                        if self.states.contains_key(name) && fn_sig.effect != Effect::Dom {
+                        if self.states.contains_key(name) && fn_sig.effect != Effect::Dom && fn_sig.effect != Effect::Async {
                             self.error(
                                 "E0106",
                                 format!(
@@ -1262,7 +1756,7 @@ impl Analyzer {
                                 return None;
                             }
                         };
-                        if self.states.contains_key(name) && fn_sig.effect != Effect::Dom {
+                        if self.states.contains_key(name) && fn_sig.effect != Effect::Dom && fn_sig.effect != Effect::Async {
                             self.error(
                                 "E0106",
                                 format!(
@@ -1330,7 +1824,7 @@ impl Analyzer {
                                 return None;
                             }
                         };
-                        if self.states.contains_key(object) && fn_sig.effect != Effect::Dom {
+                        if self.states.contains_key(object) && fn_sig.effect != Effect::Dom && fn_sig.effect != Effect::Async {
                             self.error(
                                 "E0106",
                                 format!(
@@ -1452,7 +1946,7 @@ impl Analyzer {
                                 return None;
                             }
                         };
-                        if self.states.contains_key(list) && fn_sig.effect != Effect::Dom {
+                        if self.states.contains_key(list) && fn_sig.effect != Effect::Dom && fn_sig.effect != Effect::Async {
                             self.error(
                                 "E0106",
                                 format!(
@@ -2310,7 +2804,7 @@ impl Analyzer {
                         return None;
                     }
                 };
-                if self.states.contains_key(name) && fn_sig.effect != Effect::Dom {
+                if self.states.contains_key(name) && fn_sig.effect != Effect::Dom && fn_sig.effect != Effect::Async {
                     self.error(
                         "E0106",
                         format!(
@@ -3667,7 +4161,7 @@ impl Analyzer {
             });
         }
 
-        for std_sub in ["fs", "env", "math", "time", "web"] {
+        for std_sub in ["fs", "env", "math", "time", "json", "http", "auth", "db", "sql", "ue", "web", "three", "audio"] {
             let prefix = format!("std::{}::", std_sub);
             if callee.starts_with(&prefix) && !self.imported_std.contains(std_sub) {
                 self.error(
@@ -3707,6 +4201,7 @@ impl Analyzer {
         };
 
         if target_sig.effect == Effect::Io
+            && !(fn_sig.effect == Effect::Dom && (callee == "std::time::now_ms" || callee.starts_with("std::ue::")))
             && fn_sig.effect != Effect::Io
             && fn_sig.effect != Effect::Async
         {
@@ -3733,7 +4228,7 @@ impl Analyzer {
                 Some("mark the enclosing function as `async fn` (`!async`)"),
             );
         }
-        if target_sig.effect == Effect::Dom && fn_sig.effect != Effect::Dom {
+        if target_sig.effect == Effect::Dom && fn_sig.effect != Effect::Dom && fn_sig.effect != Effect::Async {
             self.error(
                 "E0106",
                 format!(

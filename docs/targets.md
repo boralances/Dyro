@@ -1,5 +1,11 @@
 # Web and game targets
 
+## Standalone HTML
+
+Run `dyro build examples/counter_todo.dyh --target html -o tasks.html` or `dyro build examples/projects/orbit/views/main.dya --target html -o orbit.html`. Double-click the exported file to open it in a modern browser. The default filename is `index.html`. Set `target = "html"` under `[package]` in dyro.toml to make this the default for a web project.
+
+The compiler uses the WebAssembly toolchain below. It embeds the generated JavaScript, WebAssembly, styles and imported Dyro media modules in one file. No local server is needed. Resources you link from CSS or request from the network remain external. The browser must allow JavaScript, WebAssembly and blob module URLs. Three.js needs WebGL 2 and audio starts after user interaction.
+
 ## WebAssembly
 
 Install the wasm32-unknown-unknown target and the wasm-bindgen command-line tool. The generator uses the installed tool version to select its Rust dependency. Cargo needs registry access on the first build or a populated local cache.

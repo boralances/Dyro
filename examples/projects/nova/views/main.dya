@@ -1,0 +1,187 @@
+use std::three;
+use std::web;
+use std::audio;
+use std::math;
+
+state phase: float = 0.0;
+state running: bool = true;
+state backwards: bool = false;
+state pulse: float = 0.0;
+state loaded: bool = false;
+state pending: bool = false;
+state held: bool = false;
+state sound: bool = true;
+state gpu: bool = true;
+
+style {
+  "* { box-sizing: border-box; }"
+  "html { background:#030610; }"
+  "body { min-height:100dvh;margin:0; color:#ecf8ff; background:radial-gradient(ellipse at 50% 46%,#102654,#050a19 56%,#030610); font:15px system-ui; }"
+  "canvas { position:fixed;inset:0;height:91dvh!important; }"
+  "main { position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between; }"
+  "header,footer { display:flex;align-items:center;justify-content:space-between;margin:4vh 5vw;gap:12px; }"
+  "h1 { font-size:clamp(24px,3vw,48px);margin:0;letter-spacing:.26em;font-weight:300; }"
+  "small { letter-spacing:.22em;color:#85e5fb;font-size:11px; }"
+  "button { pointer-events:auto;background:#0c152bee;border:1px solid #344668;border-radius:28px;color:#f1f8ff;font:600 14px system-ui;padding:12px 22px;cursor:pointer }"
+  "button:hover,button:focus-visible { outline:2px solid #74efff;outline-offset:3px; }"
+  ".hero { background:#abf8ff;color:#061027;border-color:transparent; }"
+  "nav { display:flex;gap:12px;justify-content:center;flex-wrap:wrap; }"
+  "p { text-align:center;color:#abc2dc;font-size:13px; }"
+  "section { background:linear-gradient(transparent,#030610ee);padding:28px 16px 4vh; }"
+  "@media(max-width:600px) { button {padding:10px 14px} header small { display:none } nav {gap:8px} }"
+}
+
+fn shader_plasma(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let warp: float = (std::math::sin(own ((u * 18.849556) + t)) * 0.55);
+  let bands: float = std::math::sin(own (((v * 38.0) + (warp * 5.0)) + (t * 1.5)));
+  let fine: float = std::math::cos(own (((v * 110.0) - (warp * 6.0)) + t));
+  let north: float = std::math::max(own 0.0, own (v - 0.4));
+  return ((((0.21 + north) + (bands * 0.21)) + (fine * 0.08)) + (energy * 0.32));
+}
+
+fn shader_x(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let radius: float = ((1.36 + (0.96 * v)) + ((energy * v) * 2.0));
+  return (radius * std::math::cos(own (((u * 6.2831853) + (t * 0.36)) + (v * 3.0))));
+}
+
+fn shader_y(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let radius: float = ((1.36 + (0.96 * v)) + ((energy * v) * 2.0));
+  return (radius * std::math::sin(own (((u * 6.2831853) + (t * 0.36)) + (v * 3.0))));
+}
+
+fn shader_z(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  return (((0.12 + energy) * std::math::sin(own ((18.849556 * u) + t))) + (0.07 * std::math::cos(own (v * 32.0))));
+}
+
+fn on_start() -> void !dom {
+  std::web::title(ref "Nova / Dyro");
+  gpu = std::three::available();
+  running = !std::web::reduced_motion();
+  std::three::camera(own 0.0, own 0.0, own 8.6);
+  std::three::lens(own 41.0, own -0.18);
+  std::three::mesh(ref "sun", ref "sphere", ref "#214899", own 0.84);
+  std::three::shade(ref "sun", ref "shader_plasma", ref "#080721", ref "#73efff");
+  std::three::particles(ref "dust", own 48000, own 137, ref "#72bdff", own 3.2);
+  std::three::particles(ref "halo", own 14000, own 49, ref "#ffbd6f", own 4.1);
+  std::three::trajectory(ref "halo", ref "shader_x", ref "shader_y", ref "shader_z");
+  std::three::rotation(ref "halo", own 1.14, own 0.22, own 0.15);
+}
+
+fn ignite() -> void !dom {
+  pulse = 1.0;
+  if (sound) {
+    std::audio::unlock();
+    if (!loaded) {
+      std::audio::bus(ref "fx", own 0.8);
+      std::audio::load(ref "spark", ref "UklGRqQMAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YYAMAACAgICAf36Bf3x/gISBhIaBe4F/f3l8d394dnZ/gIV6hI6KkJSQf4B9fH+MhYeWnaONg4WPjndqc3CFiYiMnIF5eHFjd412f5GXq6yrnqirkqKnnaGEbYOPg46bgHRxhI2KkIB0dmxvinF7foOIcoCTpqSSnol9bmxqa3qRfZCOipyGlJ2jm3+Ujo2XoZCfkqCOhJCDcHSCc4WSeoZ4h4yGeHVqbWB4andqWnhud3N1b2FbXGdze257aWZxhYZ1iYx6i32Oho6Kl3+QlpKAkoWHfXeHlI6Tlop+gnlobnFzcWJ5eWxsaHCEd3F8gIGPg39ygpCVnqWeh4uRfYSIeoR6gY2ZopmFjXl6hYp7gnBse3qAf3qEg4iRin1tbXVrbWRgbmZkcYN0bn1zdWtzhYaTh4mBfIp5iHl/joONh5aYhX+Eg5KckpWIdmdcX2t2eXNxc32NjYGNh4F2iYd6hpORg4SKen2Aen6LlIqOgnRpdH6JhI18gXSBhYiFeHB2hXh1b2Zpenl+fnSBf3Bpb25menOAdGlmeHFzbmVnXm12f4eEiHmDe25kbHBzbmpkc4J0an6AdWtra3V5dH9+e4CBj5KanqKXnIiNjpOIiIiAgoCFgoB9eXl8dXR4cHBwdGl4fYmVjoV9jIKFhXh5cYGNfXZydIB6iHyIko5/cmlseYODf3h6fnZzenFtcnWBenNueHSBdnZ6hoaNkomLiIuUlZSSlZiKhXl7cm93c3NqcHh0fH58eH2FjX55fIaBdn2FfXl7gomHfXhwa253hH+EjIyIipCSjYSDjY6MiHx+fYZ/io2Ki5KHgYuKj5eRko6JiJCDe3x2dnBzf3V0dnpygIWHfoaNlJGCiYGIhIKKgYCEfXZ+goaEgIOMkZGKjYyTjZGIgoiKhoqGjIqGfoh+gYSLjI6KjYKGfYeJj5KIgoZ+gYd9h32ChomDi4+Jho2Bhn51gXiDi42Qlo6MkIiKkY2Rh4CHjIN8dnlzdnhyd3R0fHWBioyGioB8gX+Hh4mKkJGIg4CBe3l5fHZ5gIiFfYF5dnB5d3V2e3Z6endzdHJ8eXh9e352dX18dXZ/f4R+hIuGfXl/g4mKj5GTkYyDhIaKiYSKg4V/hYKJiIGAgH2BiY6OhIuEhIZ/e4SEi4mBf356dXF1fnd5fHZ7gYeFiYR+hIB/gn6AgX6CgXyBgIN+gn18e3t3fXh5en98enZ5d3V4gH9/hYKDioR8eHZzdnF6dXZydn59fnt4gXp5gIOBfoaCf4F8g4OJiIqNkZSMjI2NkJOOhYiKiYiJjYSFi4OAg4mHhoaFg4eKjIiMi4V9f4KDhISCh4SJi4aHi4iHi4qKgoN9gXyAgoWFgoJ7goOBh4eMhYaDgIaKi4eIh4B7eHh5d3V8gX98e4B6eHp8goN+hH97d3R7e3qAenl9foOChoaDg4eFhYWGf357fH5+fXl5eHh9gIN9eX96d3t8fH+ChomJiIOHiYmGgIGDfX18fnt8fYGFf4KBfX96fYGDgn17d359goJ8e3l4f317eXx9fX58fXt6en97fYJ8eXt5eHmAgIJ/goGChYeFgoCCf4CEhYeGhIF8fIB+e3t4fYCAgn9+fnx8fYCDf31+fYKChICEgn2BfoOBhYiGiIJ/fn59ent9fYGBgXx+g4SChIOEgn2ChYCEf32AfYGAhIF+fYGBgICBgX16e4CAg4J+f4B+enp+f36BfoF+gYKFg4WEh4SDhYSDgoOCgX59fn2BfYB8enp8gICAgH6Af4B8fHt+fn19fnt8e3t5e3+Afnx8f357fX5+foCBhIaEgH6Bf32Ag4CAfoGEhYCBfnx6f4OCgX+Cg4B+e3p7e3l4eXd7f4KAg4SGg4SFgYCBgX+Cf4GDhYSChIJ/foGEhoeDgoF9gX+BhIOEgIOFhYN/fHx+gH6BgIF/gIODg4SFg4SBgIKCgX59fXt/goB/fYCAf4GCgn6AgoOEgYGChYSAg4GBgoJ/goCAf3+DgIB9fH1/fX1/fH6Afn59gH99f318foF/gIKDgIODhYaDhYJ/goJ/fYGAgYJ/foCAgoKEgoCAgICBgX9+f31+fYB/goSFg4KBgX+CgoGDhIaEgIJ/gX9/f4GAf4GEgICAgYOBf4CCf36AgoCAgIJ/f4CBgX+BgYGBgH18e3p8f4GDgoSDhISDf3+Bf35/f319fHt+gIGAfoGAfn9+gYF/f4B/f358fX17fn5+gH+Bf31/gYODg4F+f4GDgX+Afn99f358f39+gIB+gYGChIKAfn5+gIKBf4B+fn9+fH+BgIGDgoSDg4OAf36Af32Afn58e32AgYGCg4SDg4OEgoKDgoJ/gYGBgoB/fn5/f36Af318e3x+fX6AgoCBgICBgoGAgX99f4CBgX9/f4CAgoSEhIWCgH9/fn99foCBf35/fX18fn9/gICCgYB/gX+Bf359foB+gIGAgIB+fX5+f39/f35/gICCgYKCgIGCgYGBgH5/fn5+f39/gIGAgYKAgIKAgX9+f36AgYGCg4SDgoOBgIGCg4KBgYB/f39+f4B+gH9+fX9/foCBgH9/fn59gH9/gIF/f36Af4GAgYCBgIGBf35+gH99fX5+fX19foB/gYF/gIGCgoOCgoKDhIKBgH9/fn5/fn5+f3+AgYKDgYGBgYGAgYCAf36Af4CBgoGBgYB/gIGBgIGDgH9+fX1/fn5+f35+gIF/gIGCgoKCgIGAf359fn19fXx9fX19fH1/f3+Af39/fn+Af4CAf3+BgoGCgoGCgYGBgoKDgYCAf39/gYKCgoKBgYGCgoOCgYKAgH9+gIB/gYB/gH9+fn5/foCBgH9+f35/f39+gIGBgYKDg4KBgYKCgoKCgYF/gYGBf4B/gICBgYGBgoGBgoKBgIB/f35+fn+AgYCAgYGCgYCAgYCAgIB/gH+AgYCBgICAgIGBgYGBgoCAgICAgH+AgYGAgICBgIGCgYGAf35/gICAf39/gIGBgICAgIGAgICAf4B/gYGBgYGAgH9/gICAgH9/gH9/f4B/f39/f4CBgICBgYKBgIB/gH+Af4B/fn9/gICBgYCAgICAgYGBgYKCgoGAf4CAgIGBgoKBgYKCgYGBgIGBgYGBgYB/gICBgICBgH+Af3+Af4CAgYGBgoGCgYCBgYKBgYCAgICBgYGBgICAgYCBgYB/gICAgICAf4CBgYGBgYGBgICAf3+AgICBgYB/f35/f4CAgH9/gIB/gIGAgYCBgIB/f4CBgIB/f39/gH9/gIGAgICAf39/fn5/gICAgH9/fn5/f39/f4B/f4CAf39/gICAgH9/f4CAgH+Af39/f35/gICAgYGBgYGBgoGAgIGAgICBgYCAgYB/f4CAgIGAgICAgIB/gH9/gICAgICAgH+AgICAgICAgIGAgH9/f39/gIB/f3+AgIB/gH9/gIB/f4CAgICAgIGBgIGAgH9/gICAf39/f3+AgIGBgYGAgICAgH9/gICAf39/gH+AgYCAgICAf3+AgH+AgH9/f39/gICAgYGBgYGAgICAgYGBgICAgICBgYCAgIGAgIGBgICAf3+AgICAgIGBgIB/f39/gICAgIB/gICAgICAgICAf3+AgICAgICAgIGBgIGAgYGAgYCAgH+AgH+AgICAgICAgIGAgYCAgICBgICAgYCAgIGBgYCAgICBgICAgYCAgICAgICAf4B/f4B/gICBgICAgH9/f4CAgICAf3+AgICAf3+AgICAgIGAgICAgICAgICAgICAgICAgICAgIB/gH+AgICAgICAgICAgICAgIGAgICAgICBgYCBgYGBgIGBgYCAgICAgICAgICAgICAgICBgICAgICAgH9/f39/gICAgICAgICAgICAgICAgIB/gH9/gICAgICAgICAgICAgICAgIB/gICAgICAgH+AgICAgICAgICAgICAgICAgYGAgICAgICAgIGBgYGAgICAgICAgICAgICAf39/f39/f39/f4B/f3+AgICAgICAgICAgYCAgICBgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBgICAgICAgICAgICAf4CAgICAgYGAgICAgICAgYGBgYCAgICAgICAgICAgICAgICAgICAgICAgICAgICAf3+AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==");
+      loaded = true;
+    }
+    pending = true;
+  }
+}
+
+fn flip() -> void !dom {
+  backwards = !backwards;
+  running = true;
+}
+
+fn toggle_motion() -> void !dom {
+  running = !running;
+}
+
+fn toggle_sound() -> void !dom {
+  sound = !sound;
+  pending = false;
+  std::audio::mute(own !sound);
+}
+
+fn expand() -> void !dom {
+  std::web::fullscreen(own true);
+}
+
+fn on_frame(now: ref int, elapsed: ref float, dt: ref float) -> bool !dom {
+  let down: bool = std::web::key_down(ref "KeyB");
+  if ((down && !held)) {
+    ignite();
+  }
+  held = down;
+  if ((pending && std::audio::ready(ref "spark"))) {
+    std::audio::cancel(ref "spark");
+    std::audio::play(ref "spark", ref "fx", own (std::audio::clock() + 0.035), own 0.0, own 0.7, own 0.0, own false);
+    pending = false;
+  }
+  if (running) {
+    if (backwards) {
+      phase -= dt;
+    } else {
+      phase += dt;
+    }
+    pulse = std::math::max(own 0.0, own (pulse - (dt * 0.86)));
+    std::three::rotation(ref "dust", own ((std::web::pointer_y() - 0.5) * 1.3), own ((std::web::pointer_x() - 0.5) * 1.1), own (phase * 0.07));
+    std::three::rotation(ref "sun", own 0.22, own (phase * 0.24), own -0.38);
+  }
+  let power: float = (pulse + std::audio::level(ref "fx"));
+  std::three::sample(ref "sun", own phase, own power);
+  std::three::sample(ref "dust", own phase, own power);
+  std::three::sample(ref "halo", own (0.0 - phase), own (power * 0.5));
+  return false;
+}
+
+fn on_dispose() -> void !dom {
+  std::audio::release(ref "spark");
+  std::three::clear();
+}
+
+view app() !dom {
+  el main() {
+    el header() {
+      el div() {
+        el h1() {
+          text("NOVA");
+        }
+        el small() {
+          text("DYRO   /   PARTICLE LAB");
+        }
+      }
+      el button(on_click=expand) {
+        text("Fullscreen");
+      }
+    }
+    if (!gpu) {
+      el p() {
+        text("WebGL 2 is unavailable. Try a browser with hardware acceleration.");
+      }
+    }
+    el section() {
+      el nav() {
+        el button(class="hero", on_click=ignite) {
+          text("Burst");
+        }
+        el button(on_click=toggle_motion) {
+          if (running) {
+            text("Pause");
+          } else {
+            text("Resume");
+          }
+        }
+        el button(on_click=flip) {
+          if (backwards) {
+            text("Forward");
+          } else {
+            text("Reverse");
+          }
+        }
+        el button(on_click=toggle_sound) {
+          if (sound) {
+            text("Mute");
+          } else {
+            text("Unmute");
+          }
+        }
+      }
+      el p() {
+        text("62,000 particles   /   Drag to orbit   /   Scroll to zoom   /   B to burst");
+      }
+    }
+  }
+}

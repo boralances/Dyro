@@ -1,0 +1,66 @@
+use std::ue;
+
+state health: int = 100;
+state speed: float = 420.0;
+
+struct Vec3 {
+  x: float,
+  y: float,
+  z: float,
+}
+
+struct DamageReport {
+  final_damage: int,
+  critical: bool,
+  knockback: Vec3,
+}
+
+enum Team {
+  Player,
+  Enemy,
+  Neutral,
+}
+
+fn greet_player(name: ref str) -> str !pure {
+  return name.trim().to_upper();
+}
+
+fn scale_vec(v: ref Vec3, factor: ref float) -> Vec3 !pure {
+  return Vec3 { x: (v.x * factor), y: (v.y * factor), z: (v.z * factor) };
+}
+
+fn sum_scores(nums: ref list<int>) -> int !pure {
+  mut total: int = 0;
+  for (n: ref int in nums) {
+    total += n;
+  }
+  return total;
+}
+
+fn double_scores(nums: ref list<int>) -> list<int> !pure {
+  mut out: list<int> = [];
+  for (n: ref int in nums) {
+    out.push(own (n * 2));
+  }
+  return out;
+}
+
+fn compute_hit(raw: ref int, armor: ref int, team: ref Team) -> DamageReport !pure {
+  mut dmg: int = (raw - armor);
+  if ((dmg < 0)) {
+    dmg = 0;
+  }
+  let kb: Vec3 = Vec3 { x: 0.0, y: 0.0, z: 180.0 };
+  return DamageReport { final_damage: dmg, critical: (dmg > 50), knockback: kb };
+}
+
+fn on_begin_play() -> void !io {
+  std::ue::log(ref "Dyro UDyroComponent online!");
+  std::ue::hud_text(ref "Dyro UE5 v2 Active", own 4.0);
+}
+
+fn on_tick(dt: ref float) -> void !io {
+  if (std::ue::is_server()) {
+    std::ue::add_offset(own 0.0, own 0.0, own (10.0 * dt));
+  }
+}

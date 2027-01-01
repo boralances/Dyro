@@ -1,0 +1,246 @@
+use std::three;
+use std::math;
+use std::web;
+
+state clock: float = 0.0;
+state playing: bool = true;
+state wet: bool = true;
+state glow: bool = true;
+state ink: bool = true;
+state motes: bool = true;
+state supported: bool = false;
+state gpu: bool = true;
+
+style {
+  "* { box-sizing: border-box }"
+  "html, body { margin:0;min-height:100dvh;background:#040918;color:#f6f6f4;font:15px system-ui,sans-serif }"
+  "canvas { position:fixed;inset:0;height:100dvh!important }"
+  "main { position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;background:linear-gradient(#04071880,transparent 26%,transparent 68%,#030818bd) }"
+  "header { display:flex;justify-content:space-between;align-items:center;padding:4vh 5vw }"
+  "h1 { font-size:clamp(28px,4vw,52px);letter-spacing:0.32em;font-weight:300;line-height:1.1;margin:0 }"
+  "small { color:#a6dedc;letter-spacing:0.22em;font-size:10px }"
+  "nav { display:flex;gap:8px;justify-content:center;flex-wrap:wrap }"
+  "button { pointer-events:auto;color:#d7ebff;background:#0b1637c9;border:1px solid #a4dfff44;padding:11px 19px;border-radius:24px;font:600 13px system-ui;cursor:pointer }"
+  "button:hover,button:focus-visible { outline:2px solid #ffc785;outline-offset:3px }"
+  ".on { background:#143848de;border-color:#6ccec599;color:#abfff4 }"
+  ".prime { color:#160c23;background:#ffcd94 }"
+  "footer { text-align:center;padding:20px 16px 4vh }"
+  "p { font-size:13px;text-align:center;color:#d6e9f4;margin:13px auto 0 }"
+  "@media(max-width:580px) { button {font-size:12px;padding:9px 12px} header small {display:none} footer {padding:12px} }"
+}
+
+fn shader_marble(u: ref float, v: ref float, time: ref float, amount: ref float) -> list<float> !pure {
+  let lat: float = (v * 56.0);
+  let twist: float = std::math::sin(own (((18.849556 * u) + (0.1 * lat)) + time));
+  let vein: float = std::math::cos(own (((37.699112 * u) - (twist * 2.0)) + time));
+  let band: float = (0.5 + (0.5 * std::math::sin(own ((lat + (amount * twist)) + (vein * 1.4)))));
+  let gold: float = std::math::pow(own band, own 4.0);
+  return [(0.75 + (0.24 * band)), (0.12 + (0.59 * band)), (0.08 + (0.4 * gold)), 1.0];
+}
+
+fn shader_solar(u: ref float, v: ref float, time: ref float, amount: ref float, r: ref float, g: ref float, b: ref float, a: ref float) -> list<float> !pure {
+  let light: float = (0.6 + ((0.5 + v) * (0.8 + (0.1 * std::math::sin(own time)))));
+  return [(light * r), (light * g), (light * b), a];
+}
+
+fn shader_horizon(u: ref float, v: ref float, time: ref float, amount: ref float) -> list<float> !pure {
+  let h: float = (v - 0.5);
+  let r: float = std::math::sqrt(own (((u - 0.5) * (u - 0.5)) + (h * h)));
+  let haze: float = std::math::pow(own std::math::max(own 0.0, own (1.0 - (r * 2.2))), own 5.0);
+  let line: float = (((0.49 + (0.017 * std::math::sin(own (u * 67.0)))) + (0.011 * std::math::cos(own (u * 134.0)))) + (0.003 * std::math::sin(own (u * 500.0))));
+  let fade: float = std::math::min(own 1.0, own std::math::max(own 0.0, own ((v - line) * 620.0)));
+  return [(0.003 + ((0.47 * fade) * haze)), (0.008 + ((0.116 * fade) * haze)), (0.032 + ((0.206 * fade) * haze)), 1.0];
+}
+
+fn shader_copy(u: ref float, v: ref float, time: ref float, amount: ref float, r: ref float, g: ref float, b: ref float, a: ref float) -> list<float> !pure {
+  return [r, g, b, a];
+}
+
+fn shader_drift(u: ref float, v: ref float, dt: ref float, wind: ref float, x: ref float, y: ref float, z: ref float, brightness: ref float) -> list<float> !pure {
+  let angle: float = (dt * (wind + (0.08 * z)));
+  let nx: float = ((x * std::math::cos(own angle)) - (z * std::math::sin(own angle)));
+  let nz: float = ((z * std::math::cos(own angle)) + (x * std::math::sin(own angle)));
+  let high: float = (y + (dt * (0.035 + (0.09 * u))));
+  let ny: float = (high - (2.0 * std::math::floor(own ((high + 1.0) / 2.0))));
+  let lit: float = (0.06 + (0.82 * std::math::pow(own (0.5 + (0.5 * std::math::sin(own ((18.0 * ny) + (v * 70.0))))), own 4.0)));
+  return [nx, ny, nz, lit];
+}
+
+fn sea() -> void !dom {
+  std::three::water(ref "water", own -0.92, own 120.0, ref "#092144");
+  std::three::sample(ref "water", own clock, own 0.85);
+}
+
+fn toggle_water() -> void !dom {
+  wet = !wet;
+  if (wet) {
+    sea();
+  } else {
+    std::three::remove(ref "water");
+  }
+}
+
+fn toggle_glow() -> void !dom {
+  glow = !glow;
+  if (glow) {
+    std::three::bloom(own 1.05, own 0.46, own 2.7);
+  } else {
+    std::three::bloom(own 0.0, own 0.46, own 2.7);
+  }
+}
+
+fn toggle_ink() -> void !dom {
+  ink = !ink;
+  if (ink) {
+    std::three::tile(ref "sun", own 1.0, own 1.0);
+  } else {
+    std::three::tile(ref "sun", own 3.0, own 3.0);
+  }
+}
+
+fn toggle_motion() -> void !dom {
+  playing = !playing;
+}
+
+fn toggle_motes() -> void !dom {
+  motes = !motes;
+}
+
+fn restart() -> void !dom {
+  clock = 0.0;
+  std::three::reset(ref "sparks");
+  std::three::rotation(ref "sun", own 0.15, own 0.0, own -0.32);
+  if (wet) {
+    std::three::sample(ref "water", own 0.0, own 0.85);
+  }
+  std::three::sample(ref "sun", own 0.0, own 1.0);
+}
+
+fn on_start() -> void !dom {
+  std::web::title(ref "Tide / Dyro");
+  gpu = std::three::available();
+  supported = std::three::simulation_supported();
+  playing = !std::web::reduced_motion();
+  std::three::camera(own 0.0, own 1.17, own 8.6);
+  std::three::look_at(own 0.0, own 0.28, own 0.0);
+  std::three::lens(own 42.0, own 0.0);
+  std::three::bake(ref "sky", ref "shader_horizon", own 1024, own 1024, own 0.0, own 0.0);
+  std::three::mesh(ref "sky", ref "plane", ref "#101430", own 22.0);
+  std::three::position(ref "sky", own 0.0, own 0.0, own -10.0);
+  std::three::paint(ref "sky", ref "shader_copy", ref "sky");
+  std::three::bake(ref "stone", ref "shader_marble", own 768, own 512, own 0.0, own 4.1);
+  std::three::mesh(ref "sun", ref "sphere", ref "#ff8035", own 1.14);
+  std::three::position(ref "sun", own 0.0, own 0.69, own 0.0);
+  std::three::paint(ref "sun", ref "shader_solar", ref "stone");
+  std::three::mesh(ref "orbit", ref "torus", ref "#69ebe6", own 1.68);
+  std::three::scale(ref "orbit", own 1.74, own 1.74, own 0.055);
+  std::three::material(ref "orbit", own 0.4, own 0.2, own 1.65);
+  std::three::rotation(ref "orbit", own 1.44, own 0.2, own -0.25);
+  std::three::position(ref "orbit", own 0.0, own 0.69, own 0.0);
+  std::three::particles(ref "sparks", own 4096, own 720, ref "#8defff", own 3.8);
+  if (supported) {
+    std::three::simulate(ref "sparks", ref "shader_drift");
+    std::three::position(ref "sparks", own 0.0, own 1.65, own 0.0);
+    std::three::scale(ref "sparks", own 5.7, own 2.55, own 1.85);
+    std::three::step(ref "sparks", own 0.0, own 0.18);
+  }
+  std::three::bloom(own 1.05, own 0.46, own 2.7);
+  sea();
+  std::three::rotation(ref "sun", own 0.15, own 0.0, own -0.32);
+}
+
+fn on_frame(now: ref int, elapsed: ref float, dt: ref float) -> bool !dom {
+  if (playing) {
+    clock += dt;
+    if (wet) {
+      std::three::sample(ref "water", own clock, own 0.85);
+    }
+    std::three::rotation(ref "sun", own 0.15, own (clock * 0.14), own -0.32);
+    std::three::sample(ref "sun", own clock, own 1.0);
+    if (motes) {
+      if (supported) {
+        std::three::step(ref "sparks", own dt, own 0.18);
+      } else {
+        std::three::sample(ref "sparks", own clock, own 0.0);
+      }
+    }
+  }
+  return false;
+}
+
+fn on_dispose() -> void !dom {
+  std::three::clear();
+  std::three::drop_texture(ref "stone");
+  std::three::drop_texture(ref "sky");
+}
+
+view app() !dom {
+  el main() {
+    el header() {
+      el div() {
+        el h1() {
+          text("TIDE");
+        }
+        el small() {
+          text("DYRO   /   LIGHT STUDY    01");
+        }
+      }
+      el button(on_click=restart) {
+        text("Reset");
+      }
+    }
+    if (!gpu) {
+      el p() {
+        text("This scene needs WebGL 2.");
+      }
+    }
+    el footer() {
+      el nav() {
+        el button(class="prime", on_click=toggle_motion) {
+          if (playing) {
+            text("Pause");
+          } else {
+            text("Play");
+          }
+        }
+        el button(on_click=toggle_water) {
+          if (wet) {
+            text("Water on");
+          } else {
+            text("Water off");
+          }
+        }
+        el button(on_click=toggle_glow) {
+          if (glow) {
+            text("Bloom on");
+          } else {
+            text("Bloom off");
+          }
+        }
+        el button(on_click=toggle_ink) {
+          if (ink) {
+            text("Texture 1x");
+          } else {
+            text("Texture 3x");
+          }
+        }
+        el button(on_click=toggle_motes) {
+          if (motes) {
+            text("Freeze sparks");
+          } else {
+            text("Move sparks");
+          }
+        }
+      }
+      if (supported) {
+        el p() {
+          text("4,096 GPU particles   /   Drag to orbit   /   Scroll to zoom");
+        }
+      } else {
+        el p() {
+          text("Using analytic particles. Floating-point targets unavailable.");
+        }
+      }
+    }
+  }
+}

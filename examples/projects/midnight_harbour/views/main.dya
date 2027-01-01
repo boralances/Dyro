@@ -1,0 +1,269 @@
+fn seconds_left(delta_ms: ref int) -> int !pure {
+  if ((delta_ms >= 0)) {
+    return 0;
+  }
+  return (1 + ((-delta_ms - 1) / 1000));
+}
+
+fn year_for(current: ref int, month: ref int, day: ref int, hour: ref int) -> int !pure {
+  if ((((month == 1) && (day == 1)) && (hour == 0))) {
+    return current;
+  }
+  return (current + 1);
+}
+
+fn scene_time(slot: ref int) -> int !pure {
+  if ((slot < 23)) {
+    return ((24 - slot) * 3600);
+  }
+  if ((slot < 28)) {
+    return ((29 - slot) * 600);
+  }
+  return ((38 - slot) * 60);
+}
+
+fn scene_index(left: ref int) -> int !pure {
+  mut low: int = 0;
+  mut high: int = 38;
+  while ((low < high)) {
+    let mid: int = (((low + high) + 1) / 2);
+    if ((left <= scene_time(ref mid))) {
+      low = mid;
+    } else {
+      high = (mid - 1);
+    }
+  }
+  return low;
+}
+
+fn quarter(left: ref int) -> int !pure {
+  if (((left > 60) || (left < 1))) {
+    return 0;
+  }
+  return ((60 - left) / 15);
+}
+
+fn colour(left: ref int, slot: ref int) -> int !pure {
+  if ((left <= 10)) {
+    let flash: list<int> = [40, 43, 190, 14, 195, 285, 222, 42, 315, 182, 37];
+    return flash[left];
+  }
+  if (((slot > 0) && (slot < 37))) {
+    return ((slot * 137) % 360);
+  }
+  return 37;
+}
+
+fn announcement(index: ref int) -> int !pure {
+  if ((index >= 7)) {
+    return (17 - index);
+  }
+  let milestones: list<int> = [120, 90, 60, 45, 30, 20, 15];
+  return milestones[index];
+}
+
+fn voice_window(left: ref int) -> int !pure {
+  if ((left > 10)) {
+    return 900;
+  }
+  return 450;
+}
+
+fn preview_offset(action: ref int) -> int !pure {
+  let offsets: list<int> = [-120000, -10000, 0, 26700, 11400];
+  return offsets[action];
+}
+
+fn music_beat(t: ref float) -> float !pure {
+  return (t * 1.8);
+}
+
+fn film_beat(tick: ref float) -> float !pure {
+  if ((tick >= 72.0)) {
+    return (tick - 12.0);
+  }
+  if ((tick >= 56.0)) {
+    return (42.0 + (tick * 0.25));
+  }
+  return tick;
+}
+
+fn shell_count(tick: ref int) -> int !pure {
+  if (((tick < 0) || (tick >= 84))) {
+    return 0;
+  }
+  if ((tick >= 72)) {
+    if ((tick == 83)) {
+      return 7;
+    }
+    if ((tick == 72)) {
+      return 9;
+    }
+    return 4;
+  }
+  if ((tick >= 54)) {
+    return 0;
+  }
+  if ((tick >= 50)) {
+    return 5;
+  }
+  let pattern: list<int> = [5, 2, 2, 2, 3, 2, 2, 2];
+  return pattern[(tick % 8)];
+}
+
+fn shell_color(tick: ref int, channel: ref int) -> int !pure {
+  let hues: list<int> = [39, 198, 336, 26, 265, 147, 47, 8];
+  return hues[(((3 * channel) + tick) % 8)];
+}
+
+fn rocket_time(seed: ref float) -> float !pure {
+  return ((0.28 * seed) + 0.81);
+}
+
+fn firework_time(t: ref float) -> float !pure {
+  if ((t < 33.5)) {
+    return t;
+  }
+  if (((t < 45.4666666667) || (t >= 57.1666666667))) {
+    return -10.0;
+  }
+  return (t - 6.666666666666667);
+}
+
+fn saturate(t: ref float) -> float !pure {
+  if ((t < 0.0)) {
+    return 0.0;
+  }
+  if ((t > 1.0)) {
+    return 1.0;
+  }
+  return t;
+}
+
+fn letterbox(t: ref float) -> float !pure {
+  let first: float = (saturate(ref ((t - 21.0) / 5.0)) * saturate(ref ((44.0 - t) / 5.0)));
+  let second: float = (saturate(ref ((t - 53.0) / 3.0)) * saturate(ref ((72.0 - t) / 4.0)));
+  return ((0.075 * first) + (0.067 * second));
+}
+
+fn hide_title(t: ref float) -> int !pure {
+  if (((t >= 51.0) || ((t > 23.0) && (t < 43.0)))) {
+    return 1;
+  }
+  return 0;
+}
+
+fn smooth(t: ref float) -> float !pure {
+  let u: float = saturate(ref t);
+  return ((u * u) * (3.0 - (u * 2.0)));
+}
+
+fn sine(angle: ref float) -> float !pure {
+  mut a: float = angle;
+  if ((a > 3.141592653589793)) {
+    a -= 6.283185307179586;
+  }
+  if ((a > 1.5707963267948966)) {
+    a = (3.141592653589793 - a);
+  }
+  if ((a < -1.5707963267948966)) {
+    a = (-3.141592653589793 - a);
+  }
+  let square: float = (a * a);
+  mut term: float = a;
+  mut value: float = a;
+  let factors: list<float> = [6.0, 20.0, 42.0, 72.0, 110.0];
+  for (d: ref float in factors) {
+    term = ((-term * square) / d);
+    value += term;
+  }
+  return value;
+}
+
+fn pitch_for(ratio: ref float) -> float !pure {
+  mut power: float = ratio;
+  mut angle: float = ratio;
+  let divisors: list<float> = [3.0, 5.0, 7.0, 9.0, 11.0];
+  for (divisor: ref float in divisors) {
+    power = ((-power * ratio) * ratio);
+    angle += (power / divisor);
+  }
+  return angle;
+}
+
+fn track(t: ref float, axis: ref int) -> float !pure {
+  let keys: list<float> = [-216.0, -8.0, 310.0, 2550.0, -0.06, -0.28, 64.0, 0.0, -184.0, 31.0, 190.0, 2240.0, 0.045, -0.16, 69.0, -0.055, -152.0, -29.0, 99.0, 1910.0, -0.08, -0.06, 66.0, 0.06, -120.0, 22.0, 66.0, 1630.0, 0.065, 0.045, 70.0, -0.045, -96.0, -20.0, 39.0, 1370.0, -0.025, 0.105, 73.0, 0.04, -72.0, 6.0, 20.0, 1100.0, 0.09, 0.03, 72.0, -0.03, -48.0, 52.0, 9.0, 850.0, 0.02, 0.04, 66.0, 0.035, -24.0, 22.0, 4.2, 565.0, -0.12, 0.065, 67.0, -0.06, -8.0, -15.0, 5.0, 386.0, -0.01, 0.13, 70.0, 0.018, 0.0, -12.0, 8.0, 315.0, 0.01, 0.26, 72.0, 0.0, 4.0, 0.0, 63.0, 619.0, 0.0, 0.22, 68.0, 0.01, 8.0, 20.0, 116.0, 846.0, -0.02, 0.15, 58.0, 0.0, 16.0, 72.0, 147.0, 922.0, -0.068, 0.119, 53.0, -0.012, 22.0, -62.0, 195.0, 702.0, -0.108, 0.18, 58.0, -0.08, 27.0, -116.0, 318.0, 328.0, -0.018, 0.11, 66.0, 0.16, 30.0, -120.0, 370.0, 16.0, 0.0, 0.025, 82.0, 0.31, 32.0, -120.0, 374.0, -166.0, 0.0, 0.0, 94.0, 0.05, 34.0, -120.0, 376.0, -307.0, 0.0, -0.04, 88.0, -0.24, 36.0, -120.0, 374.0, -155.0, 0.0, 0.0, 93.0, -0.37, 39.0, -120.0, 365.0, 215.0, 0.04, 0.018, 73.0, -0.14, 44.0, -51.0, 210.0, 810.0, 0.046, 0.137, 55.0, 0.05, 49.0, 18.0, 147.0, 941.0, -0.015, 0.14, 53.0, 0.0, 53.0, 0.0, 132.0, 963.0, 0.0, 0.13, 51.0, 0.0, 56.0, 0.0, 132.0, 1010.0, 0.0, 0.13, 60.0, 0.0, 61.0, 0.0, 132.0, 963.0, 0.0, 0.13, 56.0, 0.0];
+  let resting: list<float> = [0.0, 132.0, 963.0, 0.0, 0.13, 56.0, 0.0];
+  if (((t < -232.0) || (t >= 61.0))) {
+    return resting[axis];
+  }
+  let column: int = (axis + 1);
+  if ((t <= keys[0])) {
+    let u: float = ((232.0 + t) / 16.0);
+    mut pos: float = ((resting[axis] * (1.0 - smooth(ref u))) + (keys[column] * smooth(ref u)));
+    if ((axis == 1)) {
+      let lift: float = sine(ref (u * 3.141592653589793));
+      pos += ((lift * lift) * 240.0);
+    }
+    return pos;
+  }
+  mut row: int = 0;
+  while ((t >= keys[(row + 8)])) {
+    row += 8;
+  }
+  let lo: float = keys[row];
+  let hi: float = keys[(row + 8)];
+  let j: int = (row + column);
+  let u: float = ((t - lo) / (hi - lo));
+  let a: float = keys[j];
+  let b: float = keys[(j + 8)];
+  mut ma: float = 0.0;
+  mut mb: float = 0.0;
+  if (((row != 0) && (lo != 0.0))) {
+    ma = ((b - keys[(j - 8)]) / (hi - keys[(row - 8)]));
+  }
+  if ((((row + 16) < len(ref keys)) && (hi != 0.0))) {
+    mb = ((keys[(j + 16)] - a) / (keys[(row + 16)] - lo));
+  }
+  let correction: float = ((((hi - lo) * u) * (1.0 - u)) * ((ma * (1.0 - u)) - (mb * u)));
+  return (((a * (1.0 - smooth(ref u))) + (b * smooth(ref u))) + correction);
+}
+
+fn orbit(t: ref float, axis: ref int) -> float !pure {
+  let u: float = ((t - 56.0) / 16.0);
+  let sweep: float = (6.283185307179586 * u);
+  let yaw: float = (sweep - (0.76 * sine(ref sweep)));
+  let side: float = sine(ref yaw);
+  let arc: float = sine(ref (sweep / 2.0));
+  let rise: float = smooth(ref ((t - 56.0) / 2.9));
+  let drop: float = smooth(ref ((t - 69.2) / 2.8));
+  let radius: float = ((1010.0 - ((82.0 * side) * side)) - ((235.0 * arc) * arc));
+  let y: float = (((132.0 + ((125.0 * side) * side)) + (344.0 * rise)) - (121.0 * drop));
+  let pitch: float = (pitch_for(ref ((322.0 - y) / radius)) - ((1.0 - rise) * 0.056));
+  let pose: list<float> = [(radius * side), y, (radius * sine(ref (yaw + 1.5707963267948966))), -yaw, pitch, ((60.0 + ((arc * arc) * 13.0)) + (4.0 * drop)), ((-0.118 * side) * arc)];
+  return pose[axis];
+}
+
+fn dive(t: ref float, axis: ref int) -> float !pure {
+  let a: float = smooth(ref ((t - 72.0) / 6.8));
+  let b: float = smooth(ref ((t - 78.8) / 5.2));
+  let angle: float = (((t - 72.0) * 3.141592653589793) / 12.0);
+  let turn: float = ((sine(ref (angle * 2.0)) * sine(ref angle)) * sine(ref angle));
+  let pose: list<float> = [(turn * 92.0), ((355.0 + (a * 62.0)) - (b * 285.0)), ((1010.0 - (a * 1290.0)) + (b * 1243.0)), (turn * -0.14), ((-0.0327 + (a * 0.074)) + (b * 0.0887)), ((64.0 + (a * 34.0)) - (b * 42.0)), (turn * 0.28)];
+  return pose[axis];
+}
+
+fn camera(tick: ref float, axis: ref int) -> float !pure {
+  if (((tick >= 56.0) && (tick <= 72.0))) {
+    return orbit(ref tick, ref axis);
+  }
+  if (((tick > 72.0) && (tick < 84.0))) {
+    return dive(ref tick, ref axis);
+  }
+  return track(ref tick, ref axis);
+}
+
+fn main() -> void !io {
+  print(ref scene_index(ref 6320));
+  print(ref camera(ref 72.0, ref 2));
+}

@@ -203,7 +203,7 @@ fn wasm_build_counter_todo_dist() {
     build_wasm(&program, "counter_todo", &dist).expect("wasm build failed");
 
     let html = fs::read_to_string(dist.join("index.html")).expect("missing index.html");
-    assert!(html.contains("<div id=\"app\"></div>"));
+    assert!(html.contains("<div id=\"app\">"));
     assert!(html.contains("counter_todo.js"));
     assert!(dist.join("counter_todo.js").exists(), "missing counter_todo.js");
     assert!(

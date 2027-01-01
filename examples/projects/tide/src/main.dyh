@@ -1,0 +1,200 @@
+import std::three
+import std::math
+import std::web
+
+state clock = 0.0
+state playing = true
+state wet = true
+state glow = true
+state ink = true
+state motes = true
+state supported = false
+state gpu = true
+
+style:
+    * { box-sizing: border-box }
+    html, body { margin:0;min-height:100dvh;background:#040918;color:#f6f6f4;font:15px system-ui,sans-serif }
+    canvas { position:fixed;inset:0;height:100dvh!important }
+    main { position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;background:linear-gradient(#04071880,transparent 26%,transparent 68%,#030818bd) }
+    header { display:flex;justify-content:space-between;align-items:center;padding:4vh 5vw }
+    h1 { font-size:clamp(28px,4vw,52px);letter-spacing:0.32em;font-weight:300;line-height:1.1;margin:0 }
+    small { color:#a6dedc;letter-spacing:0.22em;font-size:10px }
+    nav { display:flex;gap:8px;justify-content:center;flex-wrap:wrap }
+    button { pointer-events:auto;color:#d7ebff;background:#0b1637c9;border:1px solid #a4dfff44;padding:11px 19px;border-radius:24px;font:600 13px system-ui;cursor:pointer }
+    button:hover,button:focus-visible { outline:2px solid #ffc785;outline-offset:3px }
+    .on { background:#143848de;border-color:#6ccec599;color:#abfff4 }
+    .prime { color:#160c23;background:#ffcd94 }
+    footer { text-align:center;padding:20px 16px 4vh }
+    p { font-size:13px;text-align:center;color:#d6e9f4;margin:13px auto 0 }
+    @media(max-width:580px) { button {font-size:12px;padding:9px 12px} header small {display:none} footer {padding:12px} }
+
+# Render linear RGBA pixels into a named GPU texture.
+fn shader_marble(u: float, v: float, time: float, amount: float) -> list[float]:
+    lat = v * 56.0
+    twist = std::math::sin(18.849556 * u + 0.1 * lat + time)
+    vein = std::math::cos(37.699112 * u - twist * 2.0 + time)
+    band = 0.5 + 0.5 * std::math::sin(lat + amount * twist + vein * 1.4)
+    gold = std::math::pow(band, 4.0)
+    return [0.75 + 0.24 * band, 0.12 + 0.59 * band, 0.08 + 0.4 * gold, 1.0]
+
+# Surface shader. The last four arguments come from the texture.
+fn shader_solar(u: float, v: float, time: float, amount: float, r: float, g: float, b: float, a: float) -> list[float]:
+    light = 0.6 + (0.5 + v) * (0.8 + 0.1 * std::math::sin(time))
+    return [light * r, light * g, light * b, a]
+
+fn shader_horizon(u: float, v: float, time: float, amount: float) -> list[float]:
+    h = v - 0.5
+    r = std::math::sqrt((u - 0.5) * (u - 0.5) + h * h)
+    haze = std::math::pow(std::math::max(0.0, 1.0 - r * 2.2), 5.0)
+    line = 0.49 + 0.017 * std::math::sin(u * 67.0) + 0.011 * std::math::cos(u * 134.0) + 0.003 * std::math::sin(u * 500.0)
+    fade = std::math::min(1.0, std::math::max(0.0, (v - line) * 620.0))
+    return [0.003 + 0.47 * fade * haze, 0.008 + 0.116 * fade * haze, 0.032 + 0.206 * fade * haze, 1.0]
+
+fn shader_copy(u: float, v: float, time: float, amount: float, r: float, g: float, b: float, a: float) -> list[float]:
+    return [r, g, b, a]
+
+# One texel per firefly. Read the previous position and brightness, then integrate.
+fn shader_drift(u: float, v: float, dt: float, wind: float, x: float, y: float, z: float, brightness: float) -> list[float]:
+    angle = dt * (wind + 0.08 * z)
+    nx = x * std::math::cos(angle) - z * std::math::sin(angle)
+    nz = z * std::math::cos(angle) + x * std::math::sin(angle)
+    high = y + dt * (0.035 + 0.09 * u)
+    ny = high - 2.0 * std::math::floor((high + 1.0) / 2.0)
+    lit = 0.06 + 0.82 * std::math::pow(0.5 + 0.5 * std::math::sin(18.0 * ny + v * 70.0), 4.0)
+    return [nx, ny, nz, lit]
+
+fn sea():
+    std::three::water("water", -0.92, 120.0, "#092144")
+    std::three::sample("water", clock, 0.85)
+
+fn toggle_water():
+    wet = not wet
+    if wet:
+        sea()
+    else:
+        std::three::remove("water")
+
+fn toggle_glow():
+    glow = not glow
+    if glow:
+        std::three::bloom(1.05, 0.46, 2.7)
+    else:
+        std::three::bloom(0.0, 0.46, 2.7)
+
+fn toggle_ink():
+    ink = not ink
+    if ink:
+        std::three::tile("sun", 1.0, 1.0)
+    else:
+        std::three::tile("sun", 3.0, 3.0)
+
+fn toggle_motion():
+    playing = not playing
+
+fn toggle_motes():
+    motes = not motes
+
+fn restart():
+    clock = 0.0
+    std::three::reset("sparks")
+    std::three::rotation("sun", 0.15, 0.0, -0.32)
+    if wet:
+        std::three::sample("water", 0.0, 0.85)
+    std::three::sample("sun", 0.0, 1.0)
+
+fn on_start():
+    std::web::title("Tide / Dyro")
+    gpu = std::three::available()
+    supported = std::three::simulation_supported()
+    playing = not std::web::reduced_motion()
+    std::three::camera(0.0, 1.17, 8.6)
+    std::three::look_at(0.0, 0.28, 0.0)
+    std::three::lens(42.0, 0.0)
+    std::three::bake("sky", "shader_horizon", 1024, 1024, 0.0, 0.0)
+    std::three::mesh("sky", "plane", "#101430", 22.0)
+    std::three::position("sky", 0.0, 0.0, -10.0)
+    std::three::paint("sky", "shader_copy", "sky")
+    std::three::bake("stone", "shader_marble", 768, 512, 0.0, 4.1)
+    std::three::mesh("sun", "sphere", "#ff8035", 1.14)
+    std::three::position("sun", 0.0, 0.69, 0.0)
+    std::three::paint("sun", "shader_solar", "stone")
+    std::three::mesh("orbit", "torus", "#69ebe6", 1.68)
+    std::three::scale("orbit", 1.74, 1.74, 0.055)
+    std::three::material("orbit", 0.4, 0.2, 1.65)
+    std::three::rotation("orbit", 1.44, 0.2, -0.25)
+    std::three::position("orbit", 0.0, 0.69, 0.0)
+    std::three::particles("sparks", 4096, 720, "#8defff", 3.8)
+    if supported:
+        std::three::simulate("sparks", "shader_drift")
+        std::three::position("sparks", 0.0, 1.65, 0.0)
+        std::three::scale("sparks", 5.7, 2.55, 1.85)
+        std::three::step("sparks", 0.0, 0.18)
+    std::three::bloom(1.05, 0.46, 2.7)
+    sea()
+    std::three::rotation("sun", 0.15, 0.0, -0.32)
+
+fn on_frame(now: int, elapsed: float, dt: float) -> bool:
+    if playing:
+        clock += dt
+        if wet:
+            std::three::sample("water", clock, 0.85)
+        std::three::rotation("sun", 0.15, clock * 0.14, -0.32)
+        std::three::sample("sun", clock, 1.0)
+        if motes:
+            if supported:
+                std::three::step("sparks", dt, 0.18)
+            else:
+                std::three::sample("sparks", clock, 0.0)
+    return false
+
+fn on_dispose():
+    std::three::clear()
+    std::three::drop_texture("stone")
+    std::three::drop_texture("sky")
+
+view app():
+    main:
+        header:
+            div:
+                h1:
+                    text("TIDE")
+                small:
+                    text("DYRO   /   LIGHT STUDY    01")
+            button(on_click=restart):
+                text("Reset")
+        if not gpu:
+            p:
+                text("This scene needs WebGL 2.")
+        footer:
+            nav:
+                button(class="prime", on_click=toggle_motion):
+                    if playing:
+                        text("Pause")
+                    else:
+                        text("Play")
+                button(on_click=toggle_water):
+                    if wet:
+                        text("Water on")
+                    else:
+                        text("Water off")
+                button(on_click=toggle_glow):
+                    if glow:
+                        text("Bloom on")
+                    else:
+                        text("Bloom off")
+                button(on_click=toggle_ink):
+                    if ink:
+                        text("Texture 1x")
+                    else:
+                        text("Texture 3x")
+                button(on_click=toggle_motes):
+                    if motes:
+                        text("Freeze sparks")
+                    else:
+                        text("Move sparks")
+            if supported:
+                p:
+                    text("4,096 GPU particles   /   Drag to orbit   /   Scroll to zoom")
+            else:
+                p:
+                    text("Using analytic particles. Floating-point targets unavailable.")

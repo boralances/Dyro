@@ -1,0 +1,10 @@
+[package]
+name = "fullstack_app"
+version = "0.1.0"
+entry = "src/frontend.dyh"
+target = "html"
+
+[web]
+title = "Dyro v1.0 Full-Stack Analytics"
+description = "Reusable components, zero-JS SVG charts, typed extern js, and built-in DevTools."
+lang = "en"

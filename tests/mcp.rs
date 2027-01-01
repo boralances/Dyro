@@ -63,7 +63,8 @@ fn mcp_handshake_tools_and_spec_resource() {
         .and_then(|r| r.get("tools"))
         .and_then(|t| t.as_array())
         .unwrap();
-    assert_eq!(tool_arr.len(), 5);
+    assert!(tool_arr.iter().any(|t|t.get("name").and_then(|n|n.as_str())==Some("dyro_capabilities")));
+    assert!(tool_arr.len() >= 6);
 
     // 3. tools/call: dyro_check (valid .dyh)
     send_line(

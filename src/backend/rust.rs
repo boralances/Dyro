@@ -12,6 +12,7 @@ enum BindingMode {
     Value,
     Ref,
     MutRef,
+    State,
 }
 
 pub fn emit_rust(module: &Module) -> String {
@@ -54,6 +55,9 @@ pub fn emit_rust_test_harness(program: &Program, test_fns: &[String]) -> String 
 }
 
 pub fn emit_rust_program(program: &Program) -> String {
+    if program.entry.uses_browser_media() || program.modules.iter().any(|(_, m)| m.uses_browser_media()) {
+        return "compile_error!(\"std::three, std::audio and std::web require dyro build --target wasm or html\");\n".into();
+    }
     let mut extern_result_str_fns = HashSet::new();
     let mut extern_c_fns = HashSet::new();
     for (_, m) in &program.modules {
@@ -68,9 +72,14 @@ pub fn emit_rust_program(program: &Program) -> String {
     }
 
     let uses_game = program.uses_game();
+    let mut state_names = HashSet::new();
+    for st in &program.entry.states {
+        state_names.insert(st.name.clone());
+    }
     let mut cg = Codegen {
         out: String::new(),
         scopes: Vec::new(),
+        state_names,
         extern_result_str_fns,
         extern_c_fns,
         uses_game,
@@ -78,6 +87,61 @@ pub fn emit_rust_program(program: &Program) -> String {
     cg.out.push_str(
         "#![allow(unused_variables, unused_mut, dead_code, unused_parens, clippy::all)]\n\n",
     );
+    if program.entry.imports_std("json")
+        || program.modules.iter().any(|(_, m)| m.imports_std("json"))
+    {
+        cg.out.push_str(crate::backend::DYRO_JSON_RUNTIME);
+        cg.out.push('\n');
+    }
+    if program.entry.imports_std("auth")
+        || program.modules.iter().any(|(_, m)| m.imports_std("auth"))
+    {
+        cg.out.push_str(crate::backend::server::DYRO_AUTH_RUNTIME);
+        cg.out.push('\n');
+    }
+    if program.entry.imports_std("db")
+        || program.modules.iter().any(|(_, m)| m.imports_std("db"))
+    {
+        cg.out.push_str(crate::backend::server::DYRO_DB_RUNTIME);
+        cg.out.push('\n');
+    }
+    if program.entry.imports_std("sql")
+        || program.modules.iter().any(|(_, m)| m.imports_std("sql"))
+    {
+        cg.out.push_str(crate::backend::server::DYRO_SQL_RUNTIME);
+        cg.out.push('\n');
+    }
+    if program.entry.imports_std("http")
+        || program.modules.iter().any(|(_, m)| m.imports_std("http"))
+    {
+        cg.out.push_str(crate::backend::server::DYRO_HTTP_RUNTIME);
+        cg.out.push('\n');
+    }
+    if program.entry.imports_std("ue")
+        || program.modules.iter().any(|(_, m)| m.imports_std("ue"))
+    {
+        cg.out.push_str(crate::backend::unreal::DYRO_UE_HOST_RUNTIME);
+        cg.out.push('\n');
+    }
+    if !program.entry.states.is_empty() {
+        cg.out.push_str("struct __DyroState {\n");
+        for st in &program.entry.states {
+            cg.out.push_str(&format!(
+                "    pub {}: {},\n",
+                st.name,
+                Codegen::rust_type(&st.ty)
+            ));
+        }
+        cg.out.push_str("}\nimpl __DyroState {\n    fn new() -> Self {\n        Self {\n");
+        for st in &program.entry.states {
+            cg.out.push_str(&format!("            {}: ", st.name));
+            cg.emit_expr(&st.init);
+            cg.out.push_str(",\n");
+        }
+        cg.out.push_str("        }\n    }\n}\n");
+        cg.out.push_str("static __DYRO_STATE_CELL: std::sync::OnceLock<std::sync::Mutex<__DyroState>> = std::sync::OnceLock::new();\n");
+        cg.out.push_str("fn __dyro_state() -> &'static std::sync::Mutex<__DyroState> {\n    __DYRO_STATE_CELL.get_or_init(|| std::sync::Mutex::new(__DyroState::new()))\n}\n\n");
+    }
 
     if uses_game {
         cg.out.push_str("fn __dyro_key_down(key: &str) -> bool {\n");
@@ -178,6 +242,7 @@ pub fn compile_to_native(rs_code: &str, out_path: &Path) -> Result<(), String> {
 struct Codegen {
     out: String,
     scopes: Vec<HashMap<String, (BindingMode, Type)>>,
+    state_names: HashSet<String>,
     extern_result_str_fns: HashSet<String>,
     extern_c_fns: HashSet<String>,
     uses_game: bool,
@@ -440,6 +505,16 @@ impl Codegen {
                 self.indent(level);
                 match target {
                     AssignTarget::Var(name) => {
+                        if self.lookup(name).is_none() && self.state_names.contains(name) {
+                            self.out.push_str("{ let __val = ");
+                            self.emit_expr(value);
+                            self.out.push_str(&format!(
+                                "; __dyro_state().lock().unwrap().{} {} __val; }}\n",
+                                name,
+                                op.as_str()
+                            ));
+                            return;
+                        }
                         if matches!(self.lookup(name), Some((BindingMode::MutRef, _))) {
                             self.out.push_str(&format!("(*{})", name));
                         } else {
@@ -725,11 +800,15 @@ impl Codegen {
             }
             ExprKind::Var(name) => {
                 if let Some((bmode, ty)) = self.lookup(name) {
-                    if bmode != BindingMode::Value && ty.is_copy() {
+                    if bmode == BindingMode::State {
+                        self.out.push_str(&format!("__dyro_state().lock().unwrap().{}.clone()", name));
+                    } else if bmode != BindingMode::Value && ty.is_copy() {
                         self.out.push_str(&format!("(*{})", name));
                     } else {
                         self.out.push_str(name);
                     }
+                } else if self.state_names.contains(name) {
+                    self.out.push_str(&format!("__dyro_state().lock().unwrap().{}.clone()", name));
                 } else {
                     self.out.push_str(name);
                 }
@@ -905,6 +984,61 @@ impl Codegen {
                         }
                         _ => {}
                     }
+                }
+                if let Some(jfn) = callee.strip_prefix("std::json::") {
+                    if args.len() == 2 {
+                        self.out.push_str(&format!("__dyro_json::{}(", jfn));
+                        self.emit_call_arg(&args[0]);
+                        self.out.push_str(", ");
+                        self.emit_call_arg(&args[1]);
+                        self.out.push(')');
+                        return;
+                    }
+                }
+                if let Some(afn) = callee.strip_prefix("std::auth::") {
+                    self.out.push_str(&format!("__dyro_auth::{}(", afn));
+                    for (i, a) in args.iter().enumerate() {
+                        if i > 0 { self.out.push_str(", "); }
+                        self.emit_call_arg(a);
+                    }
+                    self.out.push(')');
+                    return;
+                }
+                if let Some(sfn) = callee.strip_prefix("std::sql::") {
+                    self.out.push_str(&format!("__dyro_sql::{}(", sfn));
+                    for (i, a) in args.iter().enumerate() {
+                        if i > 0 { self.out.push_str(", "); }
+                        self.emit_call_arg(a);
+                    }
+                    self.out.push(')');
+                    return;
+                }
+                if let Some(dfn) = callee.strip_prefix("std::db::") {
+                    self.out.push_str(&format!("__dyro_db::{}(", dfn));
+                    for (i, a) in args.iter().enumerate() {
+                        if i > 0 { self.out.push_str(", "); }
+                        self.emit_call_arg(a);
+                    }
+                    self.out.push(')');
+                    return;
+                }
+                if let Some(ufn) = callee.strip_prefix("std::ue::") {
+                    self.out.push_str(&format!("__dyro_ue::{}(", ufn));
+                    for (i, a) in args.iter().enumerate() {
+                        if i > 0 { self.out.push_str(", "); }
+                        self.emit_call_arg(a);
+                    }
+                    self.out.push(')');
+                    return;
+                }
+                if let Some(hfn) = callee.strip_prefix("std::http::") {
+                    self.out.push_str(&format!("__dyro_http::{}(", hfn));
+                    for (i, a) in args.iter().enumerate() {
+                        if i > 0 { self.out.push_str(", "); }
+                        self.emit_call_arg(a);
+                    }
+                    self.out.push(')');
+                    return;
                 }
                 if callee == "std::time::now_ms" && args.is_empty() {
                     self.out.push_str("(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|__d| __d.as_millis() as i64).unwrap_or(0))");

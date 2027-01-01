@@ -1,0 +1,31 @@
+use std::http;
+use std::auth;
+use std::db;
+
+fn handle_req(method: ref str, path: ref str, body: ref str, auth_hdr: ref str) -> str !pure {
+  let secret: str = "dyro_v10_secret";
+  if ((path == "/api/health")) {
+    return std::http::json_ok(ref "{\"ok\":true,\"runtime\":\"dyro-v1.0\"}");
+  }
+  if ((path == "/api/login")) {
+    let tok: str = std::auth::sign_token(ref "admin", ref secret);
+    return std::http::json_ok(ref tok);
+  }
+  if ((path == "/api/me")) {
+    match (ref std::auth::verify_token(ref auth_hdr, ref secret)) {
+      Some(user: ref str) => {
+        return std::http::json_ok(ref user);
+      }
+      None => {
+        return std::http::json_err(own 401, ref "unauthorized");
+      }
+    }
+  }
+  return std::http::json_err(own 404, ref "not found");
+}
+
+fn main() -> void !io {
+  let _o: Result<void, str> = std::db::open(ref "fullstack_app.db");
+  let _s: Result<void, str> = std::db::set(ref "status", ref "online");
+  let _res: Result<void, str> = std::http::serve(own 8080, ref "dist", own |m: own str, p: own str, b: own str, a: own str| -> str !io { return handle_req(ref m, ref p, ref b, ref a); });
+}

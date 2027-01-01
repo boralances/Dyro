@@ -40,7 +40,7 @@ fn studio_server_serves_ui_examples_project_format_and_run() {
     assert!(h_idx.starts_with("HTTP/1.1 200 OK"));
     assert!(b_idx.contains("Dyro Studio"));
 
-    // 2. GET /api/examples returns 4 examples
+    // 2. GET /api/examples returns 5 examples including Orbit
     let (h_ex, b_ex) = http_request(&addr, "GET", "/api/examples", None);
     assert!(h_ex.starts_with("HTTP/1.1 200 OK"));
     let ex_json = parse_json(&b_ex).unwrap();
@@ -49,7 +49,7 @@ fn studio_server_serves_ui_examples_project_format_and_run() {
             .get("examples")
             .and_then(|v| v.as_array())
             .map(|a| a.len()),
-        Some(4)
+        Some(5)
     );
 
     // 3. POST /api/project (.dyh -> .dya)

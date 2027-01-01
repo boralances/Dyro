@@ -1,0 +1,7 @@
+state seconds = 37
+
+fn stage(seconds: int) -> int:
+    return seconds
+
+view app():
+    text(stage(22))

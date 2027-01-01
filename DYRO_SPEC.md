@@ -97,3 +97,41 @@ view app() !dom {
 - Human loops can use `for own x in items:` or `for mut x in items:`. Unmarked loops borrow.
 - Generic calls and struct literals retain type arguments, e.g. `keep<Result[int, str]>(Ok(8))`.
 - Synchronous list callbacks can read captured strings and maps without consuming them. The callback argument's `own` mode describes the argument, not every captured variable.
+
+## Browser media and Unreal
+- Import with `use std::three;` or `use std::audio;` in the AI entry file. Human View uses `import std::three` or `import std::audio`. Calls use the fully qualified name and return void with !dom. Build for wasm. Start sound from a user gesture.
+- std::three functions take ref str for each id, shape and color, own bool for flags and own float for all other arguments. Functions are mesh(id, shape, color, size), position(id, x, y, z), rotation(id, x, y, z), spin(id, x, y, z), camera(x, y, z), wireframe(id, flag), pause(flag), remove(id), clear().
+- std::audio provides tone(own float Hz, own float seconds, own float gain, own float pan), volume(own float gain), mute(own bool muted), stop().
+- The unreal build target exports pure scalar functions as Win64 Blueprint nodes. See [media reference](docs/media.md) for restrictions and examples.
+- Export any web view as one offline file with dyro build app.dya --target html -o app.html. The default output is index.html. This uses the same web semantics and toolchain as wasm.
+
+## Browser ABI 2 (Full-Stack Web, Ecosystem & SEO)
+- Target-check with `dyro check app.dya --target html --json` (or `--target wasm` / `--target static`).
+- Full Dyro language works in the browser: `match`, `Map<K, V>`, closures, `.method()` calls (`str`/`list`/`Map`), generic functions, multi-file imports, and indexed `state` mutation (`xs[i] = v`, `m[k] = v`).
+- **Async & Network:** `async fn` handlers work in `on_click`/`on_submit` and can mutate `state`. `std::web::fetch_get(ref url) -> Result<str, str> !async` and `std::web::fetch_post(ref url, ref body, ref content_type) -> Result<str, str> !async` perform browser HTTP requests.
+- **Built-in JSON (`std::json`, `!pure`):** `get_str(ref json, ref path) -> Option<str>`, `get_int`, `get_float`, `get_bool`, `array_len` (dot-separated object/array paths, zero external crates).
+- **Expanded `std::web` (`!dom`):** `local_get`, `local_set`, `local_remove`, `pathname`, `hash`, `query_param`, `push_state`, `copy_text`, `focus`, `scroll_to`, and `js_call(ref fn_name, ref arg_json) -> str` (calls `globalThis.dyroInterop[fn_name](JSON.parse(arg_json))`).
+- **Keyed List Diffing:** Pass `key=expr` on any `view` element (`data-dyro-key`) to preserve DOM identity and focus across list reorders/filters.
+- **Zero-Runtime Utility CSS:** Tailwind-style classes (`flex`, `grid`, `grid-cols-*`, `gap-*`, `p-*`, `m-*`, `rounded-*`, `bg-*`, `text-*`, `border-*`, `hover:*`, `md:*`, `lg:*`) in `class="..."` are compiled at build time directly into `<style>`.
+- **SEO Pre-Rendering (SSR) & Zero-WASM Static Mode:** Initial `view` HTML is pre-rendered into `<div id="app">` at compile time, with `[web]` SEO metadata (`title`, `description`, `lang`, `og_image`, `canonical`, `stylesheets`, `scripts`) in `dyro.toml`. Pure static views (or `--target static`) emit ultra-light zero-WASM HTML+CSS.
+- Lifecycle callbacks: `on_start()`, `on_dispose()`, `on_resize(w, h)`, `on_visibility(visible)`, `on_frame(now_ms, elapsed_ms, dt) -> bool !dom`. `std::time::now_ms()` works in DOM functions.
+
+## Full-Stack v1.0 (Components, Charts, Server/Auth/DB, DevTools & `extern js`)
+- **Reusable `view` Components:** `view StatCard(title: str, val: str):` (`.dya`: `view StatCard(title: ref str, val: ref str) !dom { ... }`), rendered via `StatCard("MRR", "$48k")` (`.dya`: `render StatCard(ref "MRR", ref "$48k");`).
+- **Built-in UI & Vector SVG Charts (WASM + Static SSR):** `ui_badge(label, tone)`, `ui_progress(value, max, tone)`, `ui_bar_chart(values, labels, color)`, `ui_sparkline(values, color)`, `ui_alert(title, body, tone)`, `ui_stat(label, value, delta, tone)`, `ui_table(headers, rows)`, `ui_modal(open, title, body)`, `ui_toast(visible, message, tone)`.
+- **Typed `extern js`:** `extern js from "https://esm.sh/..." fn confetti() -> void` (`.dya`: `... -> void !dom;`).
+- **Built-in Browser DevTools:** Pass `--dev` to `dyro build --target html|wasm` to inject the floating `Ctrl+Shift+D` DevTools inspector (live state, render ms, keyed nodes, fetch log, `.dyh`/`.dya` source tabs).
+- **Full-Stack Native Server (`dyro serve`):**
+  - `std::http` (`!io` / `!pure`): `serve(port, static_dir, handler)`, `json_ok(body)`, `json_err(status, msg)`, `html_ok(body)`, `text_ok(body)`.
+  - `std::auth` (`!pure`, native & browser): `hash_password(pw, salt)`, `verify_password(pw, salt, hash)`, `sign_token(payload, secret)`, `verify_token(token, secret) -> Option<str>`.
+  - `std::db` (`!io`): `open(path)`, `get(key) -> Option<str>`, `set(key, val)`, `delete(key) -> bool`, `keys(prefix) -> list<str>`.
+- **Unreal Engine 5 v2 (`--target unreal [--dev]`):**
+  - Rich Blueprint/C++ FFI: `int`, `float`, `bool`, `void`, `str` (`FString`), `struct Vec3 { x: float, y: float, z: float }` (`FVector`), user `struct` (`USTRUCT(BlueprintType)`), unit `enum` (`UENUM(BlueprintType)`), and `list<T>` (`TArray<T>`).
+  - Auto-generated replicated `UDyroComponent : public UActorComponent` (with `UPROPERTY(..., Replicated)` + `GetLifetimeReplicatedProps` + `BeginPlay`/`TickComponent`/`EndPlay`) and `std::ue` engine host API (`log`, `hud_text`, `get_location_x/y/z`, `set_location`, `add_offset`, `get_rotation_pitch/yaw/roll`, `set_rotation`, `spawn_actor`, `destroy_owner`, `line_trace`, `apply_damage`, `is_server`).
+  - Zero-restart shadow-copy DLL Hot-Reload (`Dyro.Reload` console command & auto-reload on rebuild) and `--dev` PDB debug symbol generation (`DyroLogic.pdb`).
+## GPU and multimedia
+- Import std::three, std::web and std::audio separately. Host calls are !dom. Numeric, time and boolean arguments use own. String arguments use ref. Calls without an indicated result return void.
+- A shader_ function is an ordinary !pure function of four float arguments returning float. Use immutable float bindings, arithmetic (+ - * /), negation and std::math calls followed by a single return. The shader name in shade or trajectory must be a string literal. WEB007 indicates a shader contract error. GPU evaluation uses float32.
+- std::three::shade(id, shader, lowColor, highColor) attaches a fragment program to a mesh. std::three::particles(id, count:int, seed:int, color, size:float) allocates a point field. trajectory(id, shaderX, shaderY, shaderZ) evaluates three Dyro vertex functions. sample(id, seconds:float, amount:float) supplies the last two shader inputs. Other operations include look_at(x,y,z), lens(fov,roll), material(id,metalness,roughness,glow) and available() -> bool.
+- std::web exposes pointer_x() and pointer_y() -> float, key_down(code) and reduced_motion() -> bool, fullscreen(enter:bool) and title(value).
+- std::audio exposes unlock(), clock() -> float, load(id, base64), ready(id) -> bool, bus(id, gain), level(id) -> float, play(id, bus, when, offset, gain, pan, repeat:bool), cancel(id), release(id) and speak(words, rate). Times are audio-context seconds. See docs/gpu.md for restrictions.

@@ -93,6 +93,9 @@ fn tool_schema(name: &str, desc: &str) -> JsonValue {
 }
 
 fn call_tool(name: &str, args: &JsonValue) -> (JsonValue, bool) {
+    if name=="dyro_capabilities" {
+        return (parse_json(&crate::media::capabilities(false,false)).expect("compiler capability JSON"),false);
+    }
     let view_str = args.get("view").and_then(|v| v.as_str()).unwrap_or("dya");
     let code = args.get("code").and_then(|v| v.as_str()).unwrap_or("");
     let view = parse_view(view_str);
@@ -400,6 +403,7 @@ pub fn run_mcp_stdio() -> io::Result<()> {
                 let result = JsonValue::Object(vec![(
                     "tools".to_string(),
                     JsonValue::Array(vec![
+                        parse_json(r#"{"name":"dyro_capabilities","description":"Discover compiler, browser ABI, media and installed build tools.","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}"#).unwrap(),
                         tool_schema(
                             "dyro_check",
                             "Parse and type/borrow/effect-check Dyro (.dyh or .dya) code and return structured diagnostics.",

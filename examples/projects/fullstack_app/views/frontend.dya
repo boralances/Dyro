@@ -1,0 +1,56 @@
+state revenue: list<float> = [24.0, 38.0, 31.0, 52.0, 64.0, 78.0];
+state months: list<str> = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+state progress: float = 82.0;
+
+fn boost() -> void !dom {
+  if ((progress < 100.0)) {
+    progress += 6.0;
+  }
+}
+
+view GlassCard(title: ref str, badge: ref str, tone: ref str) !dom {
+  el section(class="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col gap-4") {
+    el div(class="flex items-center justify-between") {
+      el h2(class="text-lg font-bold text-white") {
+        text(title);
+      }
+      render ui_badge(ref badge, ref tone);
+    }
+    slot();
+  }
+}
+
+view app() !dom {
+  el main(class="min-h-screen bg-slate-950 text-white p-6 md:p-10") {
+    el div(class="max-w-5xl mx-auto flex flex-col gap-6") {
+      el header(class="flex items-center justify-between flex-wrap gap-4") {
+        el div() {
+          el p(class="text-xs uppercase tracking-widest text-cyan-400 font-bold") {
+            text("DYRO v1.2  ·  SLOTS + GRADIENTS + SVG CHARTS + DEVTOOLS");
+          }
+          el h1(class="text-3xl font-extrabold") {
+            text("Vanguard Analytics");
+          }
+        }
+        el button(class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold px-5 py-2 rounded-lg cursor-pointer hover:scale-105 transition", on_click=boost) {
+          text("Boost Sprint +6%");
+        }
+      }
+      el section(class="grid grid-cols-1 md:grid-cols-3 gap-4") {
+        render ui_stat(ref "ARR", ref "$936K", ref "+28%", ref "emerald");
+        render ui_stat(ref "Active Teams", ref "412", ref "LIVE", ref "cyan");
+        render ui_stat(ref "Latency", ref "4.2ms", ref "WASM", ref "amber");
+      }
+      render GlassCard(ref "Monthly Revenue (Slotted + Native SVG)", ref "ZERO JS", ref "cyan") {
+        render ui_bar_chart(ref revenue, ref months, ref "#22d3ee");
+        render ui_sparkline(ref revenue, ref "#34d399");
+        el div(class="flex flex-col gap-2") {
+          el span(class="text-xs text-slate-400 font-semibold") {
+            text("Q2 Milestone Progress");
+          }
+          render ui_progress(own progress, own 100.0, ref "emerald");
+        }
+      }
+    }
+  }
+}

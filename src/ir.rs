@@ -232,6 +232,7 @@ pub struct Module {
     pub extern_crates: Vec<ExternCrateDecl>,
     pub extern_fns: Vec<ExternFnDecl>,
     pub extern_c_fns: Vec<ExternCFnDecl>,
+    pub extern_js_fns: Vec<ExternJsFnDecl>,
     pub states: Vec<StateDecl>,
     pub styles: Vec<StyleDecl>,
     pub structs: Vec<StructDecl>,
@@ -255,6 +256,7 @@ pub struct StyleDecl {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewDecl {
     pub name: String,
+    pub params: Vec<Param>,
     pub body: Vec<UiNode>,
 }
 
@@ -291,11 +293,30 @@ pub enum UiNode {
         then_nodes: Vec<UiNode>,
         else_nodes: Vec<UiNode>,
     },
+    ComponentCall {
+        name: String,
+        args: Vec<CallArg>,
+        children: Vec<UiNode>,
+    },
+    Slot,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImportDecl {
     pub path: Vec<String>,
+}
+
+impl Module {
+    pub fn imports_std(&self, module: &str) -> bool {
+        self.imports.iter().any(|item| item.path == ["std", module])
+    }
+
+    pub fn uses_browser_media(&self) -> bool {
+        self.imports_std("three")
+            || self.imports_std("audio")
+            || self.imports_std("web")
+            || !self.extern_js_fns.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,6 +337,15 @@ pub struct ExternFnDecl {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExternCFnDecl {
     pub lib: Option<String>,
+    pub name: String,
+    pub params: Vec<Param>,
+    pub ret_type: Type,
+    pub effect: Effect,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExternJsFnDecl {
+    pub module: String,
     pub name: String,
     pub params: Vec<Param>,
     pub ret_type: Type,

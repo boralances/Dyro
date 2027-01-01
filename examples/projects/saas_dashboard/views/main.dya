@@ -1,0 +1,174 @@
+use std::web;
+use std::json;
+
+state filter: str = "all";
+state draft: str = "";
+state tasks: list<str> = ["Ship Browser ABI 2", "Enable Zero-WASM Static SEO", "Add Utility CSS Engine"];
+state metrics: Map<str, int> = { "mrr": 48200, "users": 1420, "uptime": 99 };
+state api_status: str = "Ready to sync";
+state saved_note: str = "";
+
+style {
+  "body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }"
+  "input { outline: none; }"
+}
+
+fn on_start() -> void !dom {
+  let prev: str = std::web::local_get(ref "pulseboard_note");
+  if ((prev.len() > 0)) {
+    saved_note = prev;
+  }
+}
+
+fn update_draft(val: ref str) -> void !dom {
+  draft = val;
+}
+
+fn add_task() -> void !dom {
+  let clean: str = draft.trim();
+  if ((clean.len() > 0)) {
+    std::web::local_set(ref "pulseboard_note", ref clean);
+    saved_note = draft.trim();
+    tasks.push(own clean);
+    draft = "";
+  }
+}
+
+fn reverse_tasks() -> void !dom {
+  mut out: list<str> = [];
+  mut i: int = (tasks.len() - 1);
+  while ((i >= 0)) {
+    out.push(own tasks[i]);
+    i -= 1;
+  }
+  tasks = out;
+}
+
+fn filter_all() -> void !dom {
+  filter = "all";
+}
+
+fn filter_seo() -> void !dom {
+  filter = "seo";
+}
+
+fn visible_tasks() -> list<str> !dom {
+  match (ref filter) {
+    "seo" => {
+      return tasks.filter(own |t: own str| -> bool !pure { return t.to_lower().contains(ref "seo"); });
+    }
+    _ => {
+      return tasks;
+    }
+  }
+}
+
+async fn sync_api() -> void !async {
+  api_status = "Syncing...";
+  let res: Result<str, str> = await std::web::fetch_get(ref "https://jsonplaceholder.typicode.com/todos/1");
+  match (ref res) {
+    Ok(body: ref str) => {
+      match (ref std::json::get_str(ref body, ref "title")) {
+        Some(title: ref str) => {
+          api_status = title;
+        }
+        None => {
+          api_status = "Synced (no title)";
+        }
+      }
+    }
+    Err(err: ref str) => {
+      api_status = err;
+    }
+  }
+}
+
+view app() !dom {
+  el div(class="min-h-screen bg-slate-950 text-white p-6 md:p-10") {
+    el div(class="max-w-5xl mx-auto flex flex-col gap-6") {
+      el header(class="flex items-center justify-between flex-wrap gap-4") {
+        el div() {
+          el p(class="text-xs uppercase tracking-widest text-cyan-400 font-bold") {
+            text("DYRO BROWSER ABI 2  ·  UTILITY CSS + SSR + ASYNC FETCH");
+          }
+          el h1(class="text-3xl font-extrabold tracking-tight") {
+            text("PulseBoard SaaS");
+          }
+        }
+        el button(class="bg-cyan-500 text-slate-950 font-bold px-4 py-2 rounded-lg cursor-pointer hover:bg-cyan-400 transition", on_click=sync_api) {
+          text("Sync Live API");
+        }
+      }
+      el section(class="grid grid-cols-1 md:grid-cols-3 gap-4") {
+        el div(class="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg") {
+          el p(class="text-xs uppercase tracking-wider text-slate-400 font-semibold") {
+            text("MONTHLY REVENUE ($)");
+          }
+          el p(class="text-3xl font-black text-emerald-400 mt-1") {
+            text(metrics["mrr"]);
+          }
+        }
+        el div(class="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg") {
+          el p(class="text-xs uppercase tracking-wider text-slate-400 font-semibold") {
+            text("ACTIVE USERS");
+          }
+          el p(class="text-3xl font-black text-cyan-400 mt-1") {
+            text(metrics["users"]);
+          }
+        }
+        el div(class="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg") {
+          el p(class="text-xs uppercase tracking-wider text-slate-400 font-semibold") {
+            text("API STATUS");
+          }
+          el p(class="text-sm font-semibold text-amber-400 mt-2") {
+            text(api_status);
+          }
+        }
+      }
+      el section(class="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col gap-4") {
+        el div(class="flex items-center justify-between flex-wrap gap-3") {
+          el h2(class="text-xl font-bold") {
+            text("Roadmap Tasks (Keyed Diffing)");
+          }
+          el div(class="flex gap-2") {
+            el button(class="px-3 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-700", on_click=filter_all) {
+              text("All");
+            }
+            el button(class="px-3 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-700", on_click=filter_seo) {
+              text("SEO Only");
+            }
+            el button(class="px-3 py-1 rounded-md bg-violet-600 text-xs font-semibold cursor-pointer hover:bg-violet-500", on_click=reverse_tasks) {
+              text("Reverse Order");
+            }
+          }
+        }
+        el form(class="flex gap-3", on_submit=add_task) {
+          el input(class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-4 py-2 text-white", value=draft, placeholder="Add a roadmap task...", on_input=update_draft) {}
+          el button(class="bg-emerald-500 text-slate-950 font-bold px-5 py-2 rounded-lg cursor-pointer hover:bg-emerald-400") {
+            text("Add");
+          }
+        }
+        el ul(class="flex flex-col gap-2") {
+          for (t: ref str in visible_tasks()) {
+            el li(key=t, class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between") {
+              el span(class="text-sm font-medium text-slate-200") {
+                text(t);
+              }
+              el span(class="text-xs text-cyan-400 font-semibold") {
+                text("KEYED");
+              }
+            }
+          }
+        }
+        if ((saved_note.len() > 0)) {
+          el p(class="text-xs text-slate-400") {
+            text("Last persisted to localStorage: ");
+            el span(class="text-emerald-400 font-semibold") {
+              text(saved_note);
+            }
+          }
+        }
+      }
+    }
+  }
+}

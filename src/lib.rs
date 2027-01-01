@@ -7,6 +7,7 @@ pub mod ir;
 pub mod loader;
 pub mod lsp;
 pub mod manifest;
+pub mod media;
 pub mod mcp;
 pub mod sema;
 pub mod studio;

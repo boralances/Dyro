@@ -1,0 +1,10 @@
+[package]
+name = "saas_dashboard"
+version = "0.1.0"
+entry = "src/main.dyh"
+target = "html"
+
+[web]
+title = "PulseBoard — Dyro Browser ABI 2 SaaS Dashboard"
+description = "Full-stack reactive SaaS dashboard built 100% in Dyro with utility CSS, Map/match/closures, keyed list diffing, localStorage, async fetch, and SEO pre-rendering."
+lang = "en"

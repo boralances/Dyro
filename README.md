@@ -6,6 +6,8 @@
 
 ## See what the compiler infers
 
+Try [Nova](docs/gpu.md) for Dyro shaders, GPU particles and audio scheduling. Explore [Orbit and the Unreal gameplay example](docs/media.md) to explore Three.js, Web Audio and native Blueprint functions.
+
 Add `score += 2` in Human View. Dyro changes the binding from `let` to `mut` in AI View and the program prints `42` instead of `40`.
 
 <picture>

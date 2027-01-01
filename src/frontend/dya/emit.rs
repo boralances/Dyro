@@ -92,6 +92,36 @@ pub fn emit_dya(module: &Module) -> String {
         has_prev = true;
     }
 
+    if !module.extern_js_fns.is_empty() {
+        if has_prev {
+            out.push('\n');
+        }
+        for ejf in &module.extern_js_fns {
+            out.push_str(&format!(
+                "extern js from {} fn {}(",
+                escape_str(&ejf.module),
+                ejf.name
+            ));
+            for (i, p) in ejf.params.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&format!(
+                    "{}: {} {}",
+                    p.name,
+                    p.mode.as_str(),
+                    p.ty.format_dya()
+                ));
+            }
+            out.push_str(&format!(
+                ") -> {} !{};\n",
+                ejf.ret_type.format_dya(),
+                ejf.effect.as_str()
+            ));
+        }
+        has_prev = true;
+    }
+
     if !module.states.is_empty() {
         if has_prev {
             out.push('\n');
@@ -152,7 +182,19 @@ pub fn emit_dya(module: &Module) -> String {
 }
 
 fn emit_view(v: &ViewDecl, out: &mut String) {
-    out.push_str(&format!("view {}() !dom {{\n", v.name));
+    out.push_str(&format!("view {}(", v.name));
+    for (i, p) in v.params.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&format!(
+            "{}: {} {}",
+            p.name,
+            p.mode.as_str(),
+            p.ty.format_dya()
+        ));
+    }
+    out.push_str(") !dom {\n");
     for node in &v.body {
         emit_ui_node(node, 1, out);
     }
@@ -248,6 +290,31 @@ fn emit_ui_node(node: &UiNode, level: usize, out: &mut String) {
                 indent(level, out);
                 out.push_str("}\n");
             }
+        }
+        UiNode::ComponentCall { name, args, children } => {
+            indent(level, out);
+            out.push_str(&format!("render {}(", name));
+            for (i, a) in args.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                out.push_str(&format!("{} ", a.mode.as_str()));
+                emit_expr(&a.expr, out);
+            }
+            if children.is_empty() {
+                out.push_str(");\n");
+            } else {
+                out.push_str(") {\n");
+                for c in children {
+                    emit_ui_node(c, level + 1, out);
+                }
+                indent(level, out);
+                out.push_str("}\n");
+            }
+        }
+        UiNode::Slot => {
+            indent(level, out);
+            out.push_str("slot();\n");
         }
     }
 }

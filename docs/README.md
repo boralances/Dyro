@@ -1,5 +1,7 @@
 # Dyro 0.8 manual
 
+[Three.js, Web Audio and Unreal Engine](media.md) covers interactive browser projects and the native Win64 Blueprint bridge.
+
 | Chapter | What you can do after reading it |
 | --- | --- |
 | [Installation and first project](getting-started.md) | Build the CLI, select an editor, run a program |
@@ -13,3 +15,7 @@
 | [Recipes and troubleshooting](../wiki/Home.md) | Work through practical tasks |
 
 The [compact AI spec](../DYRO_SPEC.md) ships inside the MCP server. The [repository guide](../CONTRIBUTING.md) covers tests and packaging.
+
+[Browser lifecycle, target checks and virtual time](browser-runtime.md)
+
+[GPU shader, particle and audio guide](gpu.md)

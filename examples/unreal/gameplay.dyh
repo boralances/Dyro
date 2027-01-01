@@ -1,0 +1,16 @@
+fn damage_after_armor(base: int, armor: int) -> int:
+    if base <= 0 or armor >= base:
+        return 0
+    if armor < 0:
+        return base
+    return base - armor
+
+fn can_dash(stamina: float, grounded: bool) -> bool:
+    return grounded and stamina >= 25.0
+
+fn blend_speed(current: float, target: float, alpha: float) -> float:
+    if alpha <= 0.0:
+        return current
+    if alpha >= 1.0:
+        return target
+    return current + (target - current) * alpha

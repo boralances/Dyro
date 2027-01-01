@@ -27,3 +27,7 @@ Replace the sample path with the absolute path of your release executable. Then 
 ```
 
 If `dyro` is installed on your `PATH`, you can simply use `"command": "dyro"`.
+
+## Browser capabilities
+
+Use dyro_capabilities with an empty argument object for compiled targets, media names, browser ABI and installed toolchain checks. Use dyro capabilities --probe in a terminal for a real HTML build. See [browser runtime](docs/browser-runtime.md).

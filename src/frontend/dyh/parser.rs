@@ -134,6 +134,7 @@ impl Parser {
         let mut extern_crates = Vec::new();
         let mut extern_fns = Vec::new();
         let mut extern_c_fns = Vec::new();
+        let mut extern_js_fns = Vec::new();
         let mut states = Vec::new();
         let mut styles = Vec::new();
         let mut structs = Vec::new();
@@ -182,6 +183,12 @@ impl Parser {
                     } else if self.peek_n(1).kind == TokenKind::Fn {
                         if let Some(ef) = self.parse_extern_fn() {
                             extern_fns.push(ef);
+                        } else {
+                            self.sync_top();
+                        }
+                    } else if matches!(self.peek_n(1).kind, TokenKind::Ident(ref s) if s == "js") {
+                        if let Some(ejf) = self.parse_extern_js_fn() {
+                            extern_js_fns.push(ejf);
                         } else {
                             self.sync_top();
                         }
@@ -240,6 +247,7 @@ impl Parser {
             extern_crates,
             extern_fns,
             extern_c_fns,
+            extern_js_fns,
             states,
             styles,
             structs,
@@ -316,11 +324,34 @@ impl Parser {
         let start = self.expect(&TokenKind::View, "`view`")?.span;
         let (name, _) = self.expect_ident("view name")?;
         self.expect(&TokenKind::LParen, "`(`")?;
+        let mut params = Vec::new();
+        while !self.at(&TokenKind::RParen) && !self.at(&TokenKind::Eof) {
+            let mode = if self.eat(&TokenKind::Mut) {
+                Some(PassMode::MutRef)
+            } else if self.eat(&TokenKind::Own) {
+                Some(PassMode::Own)
+            } else {
+                None
+            };
+            let (pname, pspan) = self.expect_ident("view parameter name")?;
+            self.expect(&TokenKind::Colon, "`:`")?;
+            let ty = self.parse_type()?;
+            params.push(Param {
+                name: pname,
+                mode,
+                ty,
+                span: pspan,
+            });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
         self.expect(&TokenKind::RParen, "`)`")?;
         self.expect(&TokenKind::Colon, "`:`")?;
         let body = self.parse_ui_block()?;
         Some(ViewDecl {
             name,
+            params,
             body,
             span: start,
         })
@@ -407,6 +438,54 @@ impl Parser {
             }
             TokenKind::Ident(tag) => {
                 self.advance();
+                if tag == "slot" {
+                    self.expect(&TokenKind::LParen, "`(`")?;
+                    self.expect(&TokenKind::RParen, "`)`")?;
+                    self.eat(&TokenKind::Newline);
+                    return Some(UiNode {
+                        kind: UiNodeKind::Slot,
+                        span,
+                    });
+                }
+                let is_component = tag == "render"
+                    || tag.starts_with("ui_")
+                    || tag.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+                if is_component {
+                    let comp_name = if tag == "render" {
+                        self.expect_ident("component name")?.0
+                    } else {
+                        tag
+                    };
+                    self.expect(&TokenKind::LParen, "`(`")?;
+                    let mut args = Vec::new();
+                    while !self.at(&TokenKind::RParen) && !self.at(&TokenKind::Eof) {
+                        let aspan = self.peek().span;
+                        let expr = self.parse_expr()?;
+                        args.push(CallArg {
+                            mode: None,
+                            expr,
+                            span: aspan,
+                        });
+                        if !self.eat(&TokenKind::Comma) {
+                            break;
+                        }
+                    }
+                    self.expect(&TokenKind::RParen, "`)`")?;
+                    let children = if self.eat(&TokenKind::Colon) {
+                        self.parse_ui_block()?
+                    } else {
+                        self.eat(&TokenKind::Newline);
+                        Vec::new()
+                    };
+                    return Some(UiNode {
+                        kind: UiNodeKind::ComponentCall {
+                            name: comp_name,
+                            args,
+                            children,
+                        },
+                        span,
+                    });
+                }
                 let mut attrs = Vec::new();
                 let mut events = Vec::new();
                 if self.eat(&TokenKind::LParen) {
@@ -629,6 +708,68 @@ impl Parser {
         self.eat(&TokenKind::Newline);
         Some(ExternCFnDecl {
             lib,
+            name,
+            params,
+            ret_type,
+            effect,
+            span: start,
+        })
+    }
+
+    fn parse_extern_js_fn(&mut self) -> Option<ExternJsFnDecl> {
+        let start = self.expect(&TokenKind::Extern, "`extern`")?.span;
+        let (kw, kw_span) = self.expect_ident("`js`")?;
+        if kw != "js" {
+            self.error("E0002", format!("expected `js`, found `{}`", kw), kw_span, None);
+            return None;
+        }
+        self.expect(&TokenKind::From, "`from`")?;
+        let (module, _) = self.expect_str_lit("ES module URL or path")?;
+        self.expect(&TokenKind::Fn, "`fn`")?;
+        let (name, _) = self.expect_ident("extern js function name")?;
+        self.expect(&TokenKind::LParen, "`(`")?;
+        let mut params = Vec::new();
+        while !self.at(&TokenKind::RParen) && !self.at(&TokenKind::Eof) {
+            let mode = if self.eat(&TokenKind::Mut) {
+                Some(PassMode::MutRef)
+            } else if self.eat(&TokenKind::Own) {
+                Some(PassMode::Own)
+            } else {
+                None
+            };
+            let (pname, pspan) = self.expect_ident("parameter name")?;
+            self.expect(&TokenKind::Colon, "`:`")?;
+            let ty = self.parse_type()?;
+            params.push(Param {
+                name: pname,
+                mode,
+                ty,
+                span: pspan,
+            });
+            if !self.eat(&TokenKind::Comma) {
+                break;
+            }
+        }
+        self.expect(&TokenKind::RParen, "`)`")?;
+        let ret_type = if self.eat(&TokenKind::Arrow) {
+            Some(self.parse_type()?)
+        } else {
+            None
+        };
+        let effect = if self.eat(&TokenKind::Not) {
+            if self.eat(&TokenKind::Dom) {
+                Some(Effect::Dom)
+            } else {
+                let tok = self.peek().clone();
+                self.error("E0002", "expected `dom` after `!` on `extern js`", tok.span, None);
+                return None;
+            }
+        } else {
+            None
+        };
+        self.eat(&TokenKind::Newline);
+        Some(ExternJsFnDecl {
+            module,
             name,
             params,
             ret_type,

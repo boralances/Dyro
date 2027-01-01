@@ -1,0 +1,70 @@
+import std::web
+import std::json
+
+state user = "Guest"
+state draft = ""
+state task_count = 0
+state latest_task = "None yet"
+
+fn on_start():
+    std::web::title("Dyro Live Full-Stack E2E")
+
+fn set_draft(v: str):
+    draft = v
+
+async fn do_login():
+    res = await std::web::fetch_post("/api/login", "{}", "application/json")
+    match res:
+        Ok(body):
+            match std::json::get_str(body, "user"):
+                Some(u):
+                    user = u
+                None:
+                    user = "SignedIn"
+        Err(e):
+            user = e
+
+async fn load_tasks():
+    res = await std::web::fetch_get("/api/tasks")
+    match res:
+        Ok(body):
+            n = std::json::array_len(body, "")
+            task_count = n
+            if n > 0:
+                match std::json::get_str(body, "0.title"):
+                    Some(t):
+                        latest_task = t
+                    None:
+                        latest_task = "Loaded"
+        Err(e):
+            latest_task = e
+
+async fn add_task():
+    t = draft.trim()
+    if t.len() > 0:
+        payload = ["{\"title\":\"", t, "\"}"].join("")
+        _r = await std::web::fetch_post("/api/tasks", payload, "application/json")
+        draft = ""
+        await load_tasks()
+
+view app():
+    main(class="min-h-screen bg-slate-950 text-white p-8"):
+        div(class="max-w-xl mx-auto flex flex-col gap-5"):
+            h1(class="text-3xl font-extrabold text-cyan-400"):
+                text("Dyro Live Full-Stack E2E")
+            div(class="flex items-center justify-between p-4 rounded-xl bg-slate-900 border border-slate-800"):
+                span:
+                    text(user)
+                button(class="bg-cyan-500 text-slate-950 font-bold px-4 py-2 rounded-lg cursor-pointer", on_click=do_login):
+                    text("Login")
+            form(class="flex gap-2", on_submit=add_task):
+                input(class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white", value=draft, placeholder="New task...", on_input=set_draft)
+                button(class="bg-emerald-500 text-slate-950 font-bold px-4 py-2 rounded-lg cursor-pointer"):
+                    text("Save Task")
+            div(class="p-4 rounded-xl bg-slate-900 border border-slate-800 flex flex-col gap-2"):
+                button(class="bg-slate-800 px-3 py-1 rounded text-xs cursor-pointer", on_click=load_tasks):
+                    text("Refresh from SQL")
+                p:
+                    text(task_count)
+                p:
+                    text(latest_task)

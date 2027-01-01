@@ -1,0 +1,123 @@
+import std::web
+import std::json
+
+state filter = "all"
+state draft = ""
+state tasks: list[str] = ["Ship Browser ABI 2", "Enable Zero-WASM Static SEO", "Add Utility CSS Engine"]
+state metrics: Map[str, int] = {"mrr": 48200, "users": 1420, "uptime": 99}
+state api_status = "Ready to sync"
+state saved_note = ""
+
+style:
+    body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    input { outline: none; }
+
+fn on_start():
+    prev = std::web::local_get("pulseboard_note")
+    if prev.len() > 0:
+        saved_note = prev
+
+fn update_draft(val: str):
+    draft = val
+
+fn add_task():
+    clean = draft.trim()
+    if clean.len() > 0:
+        std::web::local_set("pulseboard_note", clean)
+        saved_note = draft.trim()
+        tasks.push(clean)
+        draft = ""
+
+fn reverse_tasks():
+    out: list[str] = []
+    i = tasks.len() - 1
+    while i >= 0:
+        out.push(tasks[i])
+        i -= 1
+    tasks = out
+
+fn filter_all():
+    filter = "all"
+
+fn filter_seo():
+    filter = "seo"
+
+fn visible_tasks() -> list[str]:
+    match filter:
+        "seo":
+            return tasks.filter(|t| t.to_lower().contains("seo"))
+        _:
+            return tasks
+
+async fn sync_api():
+    api_status = "Syncing..."
+    res = await std::web::fetch_get("https://jsonplaceholder.typicode.com/todos/1")
+    match res:
+        Ok(body):
+            match std::json::get_str(body, "title"):
+                Some(title):
+                    api_status = title
+                None:
+                    api_status = "Synced (no title)"
+        Err(err):
+            api_status = err
+
+view app():
+    div(class="min-h-screen bg-slate-950 text-white p-6 md:p-10"):
+        div(class="max-w-5xl mx-auto flex flex-col gap-6"):
+            header(class="flex items-center justify-between flex-wrap gap-4"):
+                div:
+                    p(class="text-xs uppercase tracking-widest text-cyan-400 font-bold"):
+                        text("DYRO BROWSER ABI 2  ·  UTILITY CSS + SSR + ASYNC FETCH")
+                    h1(class="text-3xl font-extrabold tracking-tight"):
+                        text("PulseBoard SaaS")
+                button(class="bg-cyan-500 text-slate-950 font-bold px-4 py-2 rounded-lg cursor-pointer hover:bg-cyan-400 transition", on_click=sync_api):
+                    text("Sync Live API")
+
+            section(class="grid grid-cols-1 md:grid-cols-3 gap-4"):
+                div(class="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg"):
+                    p(class="text-xs uppercase tracking-wider text-slate-400 font-semibold"):
+                        text("MONTHLY REVENUE ($)")
+                    p(class="text-3xl font-black text-emerald-400 mt-1"):
+                        text(metrics["mrr"])
+                div(class="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg"):
+                    p(class="text-xs uppercase tracking-wider text-slate-400 font-semibold"):
+                        text("ACTIVE USERS")
+                    p(class="text-3xl font-black text-cyan-400 mt-1"):
+                        text(metrics["users"])
+                div(class="p-5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg"):
+                    p(class="text-xs uppercase tracking-wider text-slate-400 font-semibold"):
+                        text("API STATUS")
+                    p(class="text-sm font-semibold text-amber-400 mt-2"):
+                        text(api_status)
+
+            section(class="p-6 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col gap-4"):
+                div(class="flex items-center justify-between flex-wrap gap-3"):
+                    h2(class="text-xl font-bold"):
+                        text("Roadmap Tasks (Keyed Diffing)")
+                    div(class="flex gap-2"):
+                        button(class="px-3 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-700", on_click=filter_all):
+                            text("All")
+                        button(class="px-3 py-1 rounded-md bg-slate-800 border border-slate-700 text-xs font-semibold cursor-pointer hover:bg-slate-700", on_click=filter_seo):
+                            text("SEO Only")
+                        button(class="px-3 py-1 rounded-md bg-violet-600 text-xs font-semibold cursor-pointer hover:bg-violet-500", on_click=reverse_tasks):
+                            text("Reverse Order")
+
+                form(class="flex gap-3", on_submit=add_task):
+                    input(class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-4 py-2 text-white", value=draft, placeholder="Add a roadmap task...", on_input=update_draft)
+                    button(class="bg-emerald-500 text-slate-950 font-bold px-5 py-2 rounded-lg cursor-pointer hover:bg-emerald-400"):
+                        text("Add")
+
+                ul(class="flex flex-col gap-2"):
+                    for t in visible_tasks():
+                        li(key=t, class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between"):
+                            span(class="text-sm font-medium text-slate-200"):
+                                text(t)
+                            span(class="text-xs text-cyan-400 font-semibold"):
+                                text("KEYED")
+
+                if saved_note.len() > 0:
+                    p(class="text-xs text-slate-400"):
+                        text("Last persisted to localStorage: ")
+                        span(class="text-emerald-400 font-semibold"):
+                            text(saved_note)

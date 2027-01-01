@@ -1,0 +1,23 @@
+import std::http
+import std::auth
+import std::db
+
+fn handle_req(method: str, path: str, body: str, auth_hdr: str) -> str:
+    secret = "dyro_v10_secret"
+    if path == "/api/health":
+        return std::http::json_ok("{\"ok\":true,\"runtime\":\"dyro-v1.0\"}")
+    if path == "/api/login":
+        tok = std::auth::sign_token("admin", secret)
+        return std::http::json_ok(tok)
+    if path == "/api/me":
+        match std::auth::verify_token(auth_hdr, secret):
+            Some(user):
+                return std::http::json_ok(user)
+            None:
+                return std::http::json_err(401, "unauthorized")
+    return std::http::json_err(404, "not found")
+
+fn main():
+    _o = std::db::open("fullstack_app.db")
+    _s = std::db::set("status", "online")
+    _res = std::http::serve(8080, "dist", |m, p, b, a| handle_req(m, p, b, a))

@@ -1,0 +1,346 @@
+use std::three;
+use std::audio;
+
+state remaining: int = 0;
+state timeline: int = 0;
+state offset: int = 0;
+state preview: bool = false;
+state audible: bool = false;
+state ready: bool = false;
+state last: int = -9999;
+state hours: int = 0;
+state minutes: int = 0;
+state seconds: int = 0;
+state phase: int = 0;
+state stage: int = 0;
+
+style {
+  "* { box-sizing:border-box }"
+  "html { background:#030715 }"
+  "body { min-height:100dvh;margin:0;background:radial-gradient(ellipse at 50% 48%,#352453,#09152e 50%,#030715 85%);color:#fff8e5;font:15px system-ui;overflow:hidden }"
+  "canvas { height:100dvh!important;position:fixed;inset:0 }"
+  "main { background:radial-gradient(ellipse at center,transparent 36%,#03071566 85%);position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;align-items:center;text-align:center;padding:4vh 4vw }"
+  "header,footer { display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;pointer-events:auto }"
+  "header { width:100%;justify-content:space-between }"
+  "small { letter-spacing:.24em;font-size:11px;color:#ffd78a;font-weight:700 }"
+  "h1 { margin:0;font-size:clamp(36px,12vw,160px);line-height:1.12;letter-spacing:-.05em;font-variant-numeric:tabular-nums;text-shadow:0 0 45px #ffbb6055,0 2px 8px #0c0b22 }"
+  "h2 { font-size:clamp(17px,4vw,54px);letter-spacing:.18em;margin:0;color:#ffe9b1 }"
+  "button { cursor:pointer;padding:12px 18px;border:1px solid #ffffff40;border-radius:32px;color:white;background:#11182ee0;font:600 13px system-ui }"
+  "button:hover,button:focus-visible,.primary { background:#ffda91;color:#14132c }"
+  "section { width:100%;padding:30px 0;min-height:20vh;background:radial-gradient(ellipse closest-side,#060d22ed 15%,#070f23bb 68%,transparent 100%) }"
+  "button:focus-visible { outline:3px solid #fff;outline-offset:4px }"
+  "h1.ghost { min-height:38vh }"
+  ".final { color:#ffe2a0;text-shadow:0 0 38px #ed992f99 }"
+  "@keyframes shine { from { transform:scale(.52);opacity:0 } to { transform:scale(1);opacity:1 } }"
+}
+
+fn scene_index(total_seconds: ref int) -> int !pure {
+  if ((total_seconds <= 0)) {
+    return 38;
+  }
+  if ((total_seconds <= 600)) {
+    return (38 - ((total_seconds + 59) / 60));
+  }
+  if ((total_seconds <= 3600)) {
+    return (29 - ((total_seconds + 599) / 600));
+  }
+  if ((total_seconds >= 86400)) {
+    return 0;
+  }
+  return (24 - ((total_seconds + 3599) / 3600));
+}
+
+fn ease(u: ref float) -> float !pure {
+  if ((u <= 0.0)) {
+    return 0.0;
+  }
+  if ((u >= 1.0)) {
+    return 1.0;
+  }
+  return ((u * u) * (3.0 - (2.0 * u)));
+}
+
+fn wave(angle: ref float) -> float !pure {
+  let pi: float = 3.141592653589793;
+  mut x: float = angle;
+  while ((x < -pi)) {
+    x += (2.0 * pi);
+  }
+  while ((x > pi)) {
+    x -= (2.0 * pi);
+  }
+  if ((x > (pi / 2.0))) {
+    x = (pi - x);
+  }
+  if ((x < (-pi / 2.0))) {
+    x = (-pi - x);
+  }
+  let z: float = (x * x);
+  return (x * (1.0 - (z * ((1.0 / 6.0) - (z * ((1.0 / 120.0) - (z * ((1.0 / 5040.0) - (z * ((1.0 / 362880.0) - (z / 39916800.0)))))))))));
+}
+
+fn fraction(n: ref int) -> float !pure {
+  let digits: list<float> = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+  return (((digits[((n / 1000) % 10)] + (digits[((n / 100) % 10)] * 0.1)) + (digits[((n / 10) % 10)] * 0.01)) + (digits[(n % 10)] * 0.001));
+}
+
+fn sound() -> void !dom {
+  audible = !audible;
+  std::audio::mute(own !audible);
+  if (audible) {
+    std::audio::tone(own 440.0, own 0.3, own 0.28, own 0.0);
+  }
+}
+
+fn seek(ms: ref int) -> void !dom {
+  std::audio::stop();
+  preview = true;
+  offset = (timeline - ms);
+  last = -9999;
+}
+
+fn demo() -> void !dom {
+  seek(ref 11000);
+}
+
+fn tour() -> void !dom {
+  seek(ref 120000);
+}
+
+fn orbit() -> void !dom {
+  seek(ref -30500);
+}
+
+fn live() -> void !dom {
+  std::audio::stop();
+  preview = false;
+  offset = 0;
+}
+
+fn paint(ms: ref int) -> void !dom {
+  let ids: list<str> = ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11", "p12", "p13", "p14", "p15", "p16", "p17", "p18", "p19", "p20", "p21", "p22", "p23", "p24", "p25", "p26", "p27", "p28", "p29", "p30", "p31", "p32", "p33", "p34", "p35", "p36", "p37", "p38", "p39", "p40", "p41", "p42", "p43", "p44", "p45", "p46", "p47", "p48", "p49", "p50", "p51", "p52", "p53", "p54", "p55", "p56", "p57", "p58", "p59", "p60", "p61", "p62", "p63", "p64", "p65", "p66", "p67", "p68", "p69", "p70", "p71", "p72", "p73", "p74", "p75", "p76", "p77", "p78", "p79", "p80", "p81", "p82", "p83", "p84", "p85", "p86", "p87", "p88", "p89", "p90", "p91", "p92", "p93", "p94", "p95", "p96", "p97", "p98", "p99", "p100", "p101", "p102", "p103", "p104", "p105", "p106", "p107", "p108", "p109", "p110", "p111", "p112", "p113", "p114", "p115", "p116", "p117", "p118", "p119", "p120", "p121", "p122", "p123", "p124", "p125", "p126", "p127", "p128", "p129", "p130", "p131", "p132", "p133", "p134", "p135", "p136", "p137", "p138", "p139", "p140", "p141", "p142", "p143", "p144", "p145", "p146", "p147", "p148", "p149", "p150", "p151", "p152", "p153", "p154", "p155", "p156", "p157", "p158", "p159", "p160", "p161", "p162", "p163", "p164", "p165", "p166", "p167"];
+  let palette: list<str> = ["#ffc765", "#fff0ae", "#78ccff", "#ff8454", "#be91ff", "#66ffdb"];
+  let ring: list<str> = ["halo", "arc", "band"];
+  if (!ready) {
+    mut k: int = 0;
+    while ((k < 3)) {
+      std::three::mesh(ref ring[k], ref "torus", ref palette[k], own 3.2);
+      std::three::wireframe(ref ring[k], own true);
+      std::three::rotation(ref ring[k], own 1.15, own fraction(ref (k * 1100)), own 0.0);
+      std::three::spin(ref ring[k], own 0.06, own 0.11, own 0.04);
+      k += 1;
+    }
+  }
+  mut elapsed: int = 0;
+  if ((ms < 0)) {
+    elapsed = -ms;
+  }
+  let gold_x: list<float> = [-2.38, -2.2612, -2.1425, -2.0238, -1.905, -1.7863, -1.6675, -1.5488, -1.43, -1.43, -1.43, -1.43, -1.43, -1.43, -1.43, -1.43, -2.38, -2.2612, -2.1425, -2.0238, -1.905, -1.7863, -1.6675, -1.5488, -2.38, -2.38, -2.38, -2.38, -2.38, -2.38, -2.38, -2.38, -2.38, -2.2612, -2.1425, -2.0238, -1.905, -1.7863, -1.6675, -1.5488, -1.11, -0.9912, -0.8725, -0.7538, -0.635, -0.5162, -0.3975, -0.2788, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -0.16, -1.11, -0.9912, -0.8725, -0.7538, -0.635, -0.5162, -0.3975, -0.2788, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, -1.11, 0.16, 0.2788, 0.3975, 0.5162, 0.635, 0.7538, 0.8725, 0.9912, 1.11, 1.11, 1.11, 1.11, 1.11, 1.11, 1.11, 1.11, 0.16, 0.2788, 0.3975, 0.5162, 0.635, 0.7538, 0.8725, 0.9912, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.2788, 0.3975, 0.5162, 0.635, 0.7538, 0.8725, 0.9912, 1.43, 1.5488, 1.6675, 1.7863, 1.905, 2.0238, 2.1425, 2.2612, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38, 2.38];
+  let gold_y: list<float> = [0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.805, 0.69, 0.575, 0.46, 0.345, 0.23, 0.115, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.115, -0.23, -0.345, -0.46, -0.575, -0.69, -0.805, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.805, 0.69, 0.575, 0.46, 0.345, 0.23, 0.115, 0.0, -0.115, -0.23, -0.345, -0.46, -0.575, -0.69, -0.805, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, 0.0, -0.115, -0.23, -0.345, -0.46, -0.575, -0.69, -0.805, 0.92, 0.805, 0.69, 0.575, 0.46, 0.345, 0.23, 0.115, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.805, 0.69, 0.575, 0.46, 0.345, 0.23, 0.115, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.115, -0.23, -0.345, -0.46, -0.575, -0.69, -0.805, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, -0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.92, 0.805, 0.69, 0.575, 0.46, 0.345, 0.23, 0.115, 0.0, -0.115, -0.23, -0.345, -0.46, -0.575, -0.69, -0.805];
+  mut form: float = 0.0;
+  if ((elapsed >= 39000)) {
+    form = 1.0;
+    if ((elapsed < 46000)) {
+      form = ease(ref (fraction(ref (elapsed - 39000)) / 7.0));
+    }
+  }
+  mut angle: float = 0.0;
+  mut distance: float = 12.0;
+  if (((elapsed >= 31000) && (elapsed < 39000))) {
+    angle = (6.2831853 * ease(ref (fraction(ref (elapsed - 31000)) / 8.0)));
+    distance -= (3.0 * wave(ref (angle * 0.5)));
+  }
+  if (((elapsed >= 39000) && (elapsed < 46000))) {
+    distance -= (11.8 * wave(ref ((3.14159265 * fraction(ref (elapsed - 39000))) / 7.0)));
+  }
+  std::three::camera(own (distance * wave(ref angle)), own (0.3 * wave(ref angle)), own (distance * wave(ref (angle + 1.5707963))));
+  mut t: float = (fraction(ref ((100000000 - (ms % 8000)) % 8000)) * 0.78539816);
+  mut burst: float = (fraction(ref (elapsed % 2000)) / 2.0);
+  if (((elapsed >= 31000) && (elapsed < 46000))) {
+    t = 5.497787;
+    burst = 0.72;
+    if ((elapsed >= 39000)) {
+      burst *= (1.0 - ease(ref (fraction(ref (elapsed - 39000)) / 7.0)));
+    }
+  }
+  mut i: int = 0;
+  while ((i < 168)) {
+    if (!ready) {
+      std::three::mesh(ref ids[i], ref "crystal", ref palette[(i % 6)], own 0.046);
+    }
+    let a: float = (fraction(ref ((i % 28) * 100)) * 2.24399475);
+    let b: float = fraction(ref ((i / 28) * 1000));
+    let radius: float = (2.3 + (b * 0.48));
+    mut x: float = (radius * wave(ref a));
+    mut y: float = (radius * wave(ref (a + 1.5707963)));
+    mut z: float = (1.5 * wave(ref (b + (t * 0.2))));
+    if ((ms > 0)) {
+      x += (0.6 * wave(ref (t + b)));
+      y += (0.5 * wave(ref (t - (b * 0.4))));
+    } else {
+      x = ((x * burst) + (3.3 * wave(ref (b + 0.5))));
+      y = (((y * burst) + (1.7 * wave(ref (b + 1.5)))) - (burst * burst));
+      z = (z + ((2.0 * burst) * wave(ref (a + 0.8))));
+    }
+    if ((ms > 0)) {
+      mut pattern: float = fraction(ref ((stage * 110) % 6000));
+      mut petals: float = fraction(ref (((stage % 6) + 2) * 1000));
+      if ((remaining <= 10)) {
+        pattern = fraction(ref (remaining * 575));
+        petals = fraction(ref (((remaining % 7) + 2) * 1000));
+      }
+      let ripple: float = wave(ref ((((a * petals) + t) + pattern) / 8.0));
+      x *= (1.0 + (0.28 * ripple));
+      y *= (0.82 + (0.35 * wave(ref (a + pattern))));
+      z += (0.9 * ripple);
+    }
+    if ((i < 152)) {
+      x += ((gold_x[i] - x) * form);
+      y += ((gold_y[i] - y) * form);
+      z *= (1.0 - form);
+    }
+    std::three::position(ref ids[i], own x, own y, own z);
+    i += 1;
+  }
+  ready = true;
+}
+
+fn on_frame(local_ms: ref int) -> bool !dom {
+  let old_phase: int = phase;
+  let old_remaining: int = remaining;
+  timeline = (1798761600000 - local_ms);
+  let ms: int = (timeline - offset);
+  remaining = ((ms + 999) / 1000);
+  if ((ms <= 0)) {
+    remaining = 0;
+  }
+  hours = (remaining / 3600);
+  minutes = ((remaining / 60) % 60);
+  seconds = (remaining % 60);
+  stage = scene_index(ref remaining);
+  phase = 0;
+  if ((ms <= 0)) {
+    phase = 1;
+  }
+  if ((ms <= -31000)) {
+    phase = 2;
+  }
+  if ((ms <= -39000)) {
+    phase = 3;
+  }
+  if ((ms <= -46000)) {
+    phase = 4;
+  }
+  let beat: int = (((120000 - ms) * 18) / 10000);
+  if ((((audible && (ms <= 120000)) && (ms >= -56000)) && (beat != last))) {
+    if (((beat == 216) || (beat == 298))) {
+      std::audio::tone(own 44.0, own 2.7, own 0.85, own 0.0);
+      std::audio::tone(own 66.0, own 2.2, own 0.55, own 0.0);
+    }
+    last = beat;
+    let notes: list<float> = [110.0, 164.81, 220.0, 329.63, 130.81, 196.0, 261.63, 392.0];
+    std::audio::tone(own notes[(beat % 8)], own 0.46, own 0.22, own 0.0);
+    if ((ms <= 10000)) {
+      std::audio::tone(own 55.0, own 0.52, own 0.45, own 0.0);
+    }
+    if (((phase == 1) || (phase == 4))) {
+      std::audio::tone(own (notes[(beat % 8)] * 4.0), own 0.23, own 0.12, own 0.4);
+    }
+  }
+  paint(ref ms);
+  return ((old_phase != phase) || (old_remaining != remaining));
+}
+
+view app() !dom {
+  el main() {
+    el header() {
+      el small() {
+        text("MIDNIGHT   /   2027");
+      }
+      el button(on_click=sound) {
+        if (audible) {
+          text("Mute");
+        } else {
+          text("Enable sound");
+        }
+      }
+    }
+    el section() {
+      if ((phase == 0)) {
+        el small() {
+          if (preview) {
+            text("PREVIEW");
+          } else {
+            text("LOCAL TIME");
+          }
+        }
+        el h1() {
+          if ((remaining > 10)) {
+            if ((hours < 10)) {
+              text("0");
+            }
+            text(hours);
+            text(":");
+            if ((minutes < 10)) {
+              text("0");
+            }
+            text(minutes);
+            text(":");
+            if ((seconds < 10)) {
+              text("0");
+            }
+          }
+          text(seconds);
+        }
+        el small() {
+          text("COUNTDOWN   /   ");
+          text(stage);
+        }
+      } else {
+        if ((phase == 4)) {
+          el h2() {
+            text("HAPPY NEW YEAR");
+          }
+          el h1(class="ghost") {
+            text(" ");
+          }
+        } else {
+          if ((phase == 2)) {
+            el small() {
+              text("FROZEN IN TIME");
+            }
+          } else {
+            if ((phase == 3)) {
+              el small() {
+                text("REWIND");
+              }
+            } else {
+              el h2() {
+                text("HAPPY NEW YEAR");
+              }
+              el h1(class="final") {
+                text("2027");
+              }
+            }
+          }
+        }
+      }
+    }
+    el footer() {
+      el button(on_click=tour) {
+        text("2 min show");
+      }
+      el button(class="primary", on_click=demo) {
+        text("Final 10 seconds");
+      }
+      el button(on_click=orbit) {
+        text("Orbit");
+      }
+      if (preview) {
+        el button(on_click=live) {
+          text("Back to live");
+        }
+      }
+    }
+  }
+}

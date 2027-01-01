@@ -1,0 +1,57 @@
+import std::ue
+
+struct Vec3:
+    x: float
+    y: float
+    z: float
+
+struct DamageReport:
+    final_damage: int
+    critical: bool
+    knockback: Vec3
+
+enum Team:
+    Player
+    Enemy
+    Neutral
+
+state health = 100
+state speed = 420.0
+
+fn greet_player(name: str) -> str:
+    return name.trim().to_upper()
+
+fn scale_vec(v: Vec3, factor: float) -> Vec3:
+    return Vec3 { x: v.x * factor, y: v.y * factor, z: v.z * factor }
+
+fn sum_scores(nums: list[int]) -> int:
+    total = 0
+    for n in nums:
+        total += n
+    return total
+
+fn double_scores(nums: list[int]) -> list[int]:
+    out: list[int] = []
+    for n in nums:
+        out.push(n * 2)
+    return out
+
+fn compute_hit(raw: int, armor: int, team: Team) -> DamageReport:
+    dmg = raw - armor
+    if dmg < 0:
+        dmg = 0
+    kb = Vec3 { x: 0.0, y: 0.0, z: 180.0 }
+    return DamageReport { final_damage: dmg, critical: dmg > 50, knockback: kb }
+
+fn on_begin_play():
+    std::ue::log("Dyro UDyroComponent online!")
+    std::ue::hud_text("Dyro UE5 v2 Active", 4.0)
+
+fn on_ability():
+    health += 15
+    std::ue::log("Dyro GAS Ability Activated (+15 HP)!")
+
+fn on_tick(dt: float):
+    if std::ue::is_server():
+        health -= 1
+        std::ue::add_offset(0.0, 0.0, 10.0 * dt)

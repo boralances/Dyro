@@ -1,0 +1,10 @@
+fn parse(s: str) -> int:
+    match s.parse_int():
+        Ok(n):
+            return n
+        Err(reason):
+            return -1
+
+view app():
+    text(parse("42"))
+    text(parse("bad"))

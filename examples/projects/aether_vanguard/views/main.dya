@@ -1,0 +1,1239 @@
+use std::three;
+use std::web;
+use std::audio;
+use std::math;
+
+state mode: int = 0;
+state gpu: bool = true;
+state sound: bool = true;
+state autofire: bool = true;
+state score: int = 0;
+state best_score: int = 0;
+state combo: int = 1;
+state sector: int = 1;
+state kills: int = 0;
+state gates_cleared: int = 0;
+state hull_pct: int = 100;
+state boost_pct: int = 100;
+state boss_active: bool = false;
+state boss_hp: int = 0;
+state status_msg: str = "SYSTEMS NOMINAL";
+state sim_t: float = 0.0;
+state warp_t: float = 0.0;
+state rng: int = 133742;
+state combo_timer: float = 0.0;
+state next_boss_score: int = 1500;
+state status_timer: float = 0.0;
+state px: float = 0.0;
+state py: float = 0.0;
+state vx: float = 0.0;
+state vy: float = 0.0;
+state roll: float = 0.0;
+state pitch: float = 0.0;
+state hull: float = 100.0;
+state boost: float = 100.0;
+state invuln: float = 0.0;
+state fire_cd: float = 0.0;
+state fire_side: int = 0;
+state shake: float = 0.0;
+state fov: float = 58.0;
+state cam_x: float = 0.0;
+state cam_y: float = 1.15;
+state prev_p: bool = false;
+state prev_r: bool = false;
+state prev_m: bool = false;
+state prev_f: bool = false;
+state burst_t: float = 2.0;
+state burst_x: float = 0.0;
+state burst_y: float = 0.0;
+state burst_z: float = -40.0;
+state bx: list<float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+state by: list<float> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+state bz: list<float> = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0];
+state b_on: list<bool> = [false, false, false, false, false, false];
+state ex: list<float> = [0.0, 0.0, 0.0, 0.0, 0.0];
+state ey: list<float> = [0.0, 0.0, 0.0, 0.0, 0.0];
+state ez: list<float> = [-30.0, -48.0, -66.0, -84.0, -102.0];
+state e_base_x: list<float> = [0.0, 0.0, 0.0, 0.0, 0.0];
+state e_phase: list<float> = [0.0, 1.3, 2.6, 3.9, 5.2];
+state e_on: list<bool> = [false, false, false, false, false];
+state gx: list<float> = [0.0, 0.0];
+state gy: list<float> = [0.0, 0.0];
+state gz: list<float> = [-42.0, -88.0];
+state g_cleared: list<bool> = [false, false];
+state ax: list<float> = [0.0, 0.0, 0.0, 0.0];
+state ay: list<float> = [0.0, 0.0, 0.0, 0.0];
+state az: list<float> = [-26.0, -52.0, -78.0, -104.0];
+state a_hp: list<int> = [2, 2, 2, 2];
+state boss_x: float = 0.0;
+state boss_y: float = 0.4;
+state boss_z: float = -46.0;
+state boss_phase: float = 0.0;
+state boss_fire_cd: float = 1.4;
+state boss_max_hp: int = 24;
+state ebx: list<float> = [0.0, 0.0];
+state eby: list<float> = [0.0, 0.0];
+state ebz: list<float> = [100.0, 100.0];
+state eb_vx: list<float> = [0.0, 0.0];
+state eb_vy: list<float> = [0.0, 0.0];
+state eb_on: list<bool> = [false, false];
+
+style {
+  "* { box-sizing: border-box; user-select: none; }"
+  "html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 44%, #0b1838 0%, #050a18 52%, #02040a 100%); color: #eef7ff; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }"
+  "canvas { position: fixed; inset: 0; width: 100vw!important; height: 100dvh!important; pointer-events: none; }"
+  ".hud-root { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 26px; z-index: 10; }"
+  ".top-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }"
+  ".panel { background: rgba(7, 15, 34, 0.68); border: 1px solid rgba(102, 232, 255, 0.28); border-radius: 14px; padding: 12px 18px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }"
+  ".telemetry { display: flex; gap: 22px; align-items: center; }"
+  ".stat { display: flex; flex-direction: column; }"
+  ".label { font-size: 10px; letter-spacing: 0.22em; color: #7ad7f0; text-transform: uppercase; font-weight: 700; }"
+  ".value { font-size: 26px; font-weight: 800; letter-spacing: 0.04em; color: #ffffff; line-height: 1.1; }"
+  ".combo-val { color: #ffcf6e; text-shadow: 0 0 16px rgba(255, 207, 110, 0.55); }"
+  ".controls-row { display: flex; gap: 8px; pointer-events: auto; }"
+  "button { pointer-events: auto; background: rgba(12, 24, 52, 0.84); border: 1px solid rgba(114, 214, 255, 0.38); border-radius: 999px; color: #eaf6ff; font: 700 12px 'Segoe UI', system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; padding: 9px 16px; cursor: pointer; transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease; }"
+  "button:hover { background: rgba(24, 52, 102, 0.92); border-color: #79f6ff; transform: translateY(-1px); }"
+  ".cta { background: linear-gradient(135deg, #5ef2ff 0%, #39b8ff 100%); color: #041022; border-color: transparent; padding: 14px 34px; font-size: 15px; letter-spacing: 0.18em; box-shadow: 0 0 28px rgba(94, 242, 255, 0.45); }"
+  ".cta:hover { background: linear-gradient(135deg, #98fbff 0%, #66cbff 100%); transform: scale(1.03); }"
+  ".center-banner { align-self: center; text-align: center; }"
+  ".boss-bar { background: rgba(48, 8, 22, 0.78); border: 1px solid rgba(255, 92, 128, 0.65); border-radius: 12px; padding: 8px 20px; min-width: 280px; box-shadow: 0 0 24px rgba(255, 58, 102, 0.35); }"
+  ".boss-title { font-size: 11px; letter-spacing: 0.24em; color: #ff8aa8; font-weight: 800; }"
+  ".boss-hp { font-size: 20px; font-weight: 800; color: #fff; margin-top: 2px; }"
+  ".status-pill { font-size: 11px; letter-spacing: 0.24em; color: #8af6ff; font-weight: 700; text-transform: uppercase; text-shadow: 0 0 12px rgba(138, 246, 255, 0.5); margin-top: 6px; }"
+  ".bottom-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }"
+  ".meters { display: flex; gap: 18px; }"
+  ".meter-val-hull { font-size: 22px; font-weight: 800; color: #67ffbc; }"
+  ".meter-val-warn { font-size: 22px; font-weight: 800; color: #ff627d; }"
+  ".meter-val-boost { font-size: 22px; font-weight: 800; color: #63e2ff; }"
+  ".hint { font-size: 11px; letter-spacing: 0.14em; color: #9db9d8; text-transform: uppercase; }"
+  ".overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(6, 15, 36, 0.45), rgba(2, 5, 14, 0.82)); z-index: 20; pointer-events: auto; }"
+  ".card { max-width: 560px; width: 92%; text-align: center; background: rgba(7, 15, 34, 0.82); border: 1px solid rgba(110, 232, 255, 0.35); border-radius: 22px; padding: 34px 30px; backdrop-filter: blur(14px); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65); }"
+  ".eyebrow { font-size: 11px; letter-spacing: 0.32em; color: #66f0ff; font-weight: 700; text-transform: uppercase; margin: 0 0 8px; }"
+  "h1 { margin: 0 0 10px; font-size: clamp(32px, 5vw, 52px); font-weight: 900; letter-spacing: 0.12em; background: linear-gradient(180deg, #ffffff 0%, #8de8ff 100%); -webkit-background-clip: text; color: #e8f8ff; }"
+  ".sub { margin: 0 0 24px; color: #a7c2e0; font-size: 14px; line-height: 1.6; }"
+  ".keys-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 26px; }"
+  ".key-chip { background: rgba(18, 36, 74, 0.78); border: 1px solid rgba(122, 215, 240, 0.28); border-radius: 8px; padding: 6px 11px; font-size: 11px; letter-spacing: 0.08em; color: #d5ecff; }"
+  ".debrief-grid { display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; margin: 0 0 26px; }"
+  ".crosshair { position: fixed; left: 50%; top: 50%; width: 24px; height: 24px; margin-left: -12px; margin-top: -12px; border: 1px solid rgba(110, 244, 255, 0.32); border-radius: 50%; pointer-events: none; z-index: 5; }"
+}
+
+fn shader_sun(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let warp: float = (std::math::sin(own ((u * 18.849556) + (t * 0.8))) * 0.5);
+  let bands: float = std::math::sin(own (((v * 30.0) + (warp * 4.5)) + (t * 1.4)));
+  let flare: float = std::math::cos(own (((v * 72.0) - (warp * 5.0)) - (t * 1.1)));
+  return (((0.32 + (bands * 0.24)) + (flare * 0.12)) + (energy * 0.3));
+}
+
+fn shader_gate(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let ring: float = std::math::sin(own ((u * 25.13274) + (t * 5.2)));
+  let pulse: float = std::math::cos(own ((v * 18.849556) - (t * 3.8)));
+  return (((0.45 + (ring * 0.25)) + (pulse * 0.18)) + (energy * 0.25));
+}
+
+fn shader_boss(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let vein: float = (std::math::sin(own ((u * 31.4159) + (t * 3.5))) * std::math::cos(own ((v * 22.0) - (t * 2.4))));
+  let core: float = std::math::sin(own (((u + v) * 18.0) + (t * 4.0)));
+  return (((0.38 + (vein * 0.32)) + (core * 0.15)) + (energy * 0.35));
+}
+
+fn shader_star_x(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let angle: float = (u * 6.2831853);
+  let radius: float = (4.2 + (v * 28.0));
+  return (radius * std::math::cos(own angle));
+}
+
+fn shader_star_y(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let angle: float = (u * 6.2831853);
+  let radius: float = (4.2 + (v * 28.0));
+  return (radius * std::math::sin(own angle));
+}
+
+fn shader_star_z(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let raw: float = (((u * 17.31) + (v * 43.17)) + (t * 0.42));
+  let frac: float = (raw - std::math::floor(own raw));
+  return (-130.0 + (frac * 145.0));
+}
+
+fn shader_burst_x(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let theta: float = (u * 6.2831853);
+  let phi: float = ((v - 0.5) * 3.1415926);
+  let r: float = ((t * (4.5 + (energy * 4.0))) * (0.4 + (0.6 * std::math::sin(own (u * 97.0)))));
+  return ((r * std::math::cos(own phi)) * std::math::cos(own theta));
+}
+
+fn shader_burst_y(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let theta: float = (u * 6.2831853);
+  let phi: float = ((v - 0.5) * 3.1415926);
+  let r: float = ((t * (4.5 + (energy * 4.0))) * (0.4 + (0.6 * std::math::cos(own (v * 83.0)))));
+  return (r * std::math::sin(own phi));
+}
+
+fn shader_burst_z(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let theta: float = (u * 6.2831853);
+  let phi: float = ((v - 0.5) * 3.1415926);
+  let r: float = ((t * (4.5 + (energy * 4.0))) * (0.4 + (0.6 * std::math::sin(own ((u + v) * 61.0)))));
+  return ((r * std::math::cos(own phi)) * std::math::sin(own theta));
+}
+
+fn bolt_id(i: ref int) -> str !pure {
+  if ((i == 0)) {
+    return "b0";
+  }
+  if ((i == 1)) {
+    return "b1";
+  }
+  if ((i == 2)) {
+    return "b2";
+  }
+  if ((i == 3)) {
+    return "b3";
+  }
+  if ((i == 4)) {
+    return "b4";
+  }
+  return "b5";
+}
+
+fn enemy_id(i: ref int) -> str !pure {
+  if ((i == 0)) {
+    return "e0";
+  }
+  if ((i == 1)) {
+    return "e1";
+  }
+  if ((i == 2)) {
+    return "e2";
+  }
+  if ((i == 3)) {
+    return "e3";
+  }
+  return "e4";
+}
+
+fn gate_id(i: ref int) -> str !pure {
+  if ((i == 0)) {
+    return "g0";
+  }
+  return "g1";
+}
+
+fn ast_id(i: ref int) -> str !pure {
+  if ((i == 0)) {
+    return "a0";
+  }
+  if ((i == 1)) {
+    return "a1";
+  }
+  if ((i == 2)) {
+    return "a2";
+  }
+  return "a3";
+}
+
+fn ebolt_id(i: ref int) -> str !pure {
+  if ((i == 0)) {
+    return "eb0";
+  }
+  return "eb1";
+}
+
+fn clamp_f(v: ref float, lo: ref float, hi: ref float) -> float !pure {
+  return std::math::max(own lo, own std::math::min(own hi, own v));
+}
+
+fn to_float(n: ref int) -> float !pure {
+  mut out: float = 0.0;
+  mut t: int = n;
+  while ((t > 0)) {
+    out += 1.0;
+    t -= 1;
+  }
+  return out;
+}
+
+fn set_f(xs: ref list<float>, i: ref int, v: ref float) -> list<float> !pure {
+  mut tmp: list<float> = xs;
+  tmp[i] = v;
+  return tmp;
+}
+
+fn set_b(xs: ref list<bool>, i: ref int, v: ref bool) -> list<bool> !pure {
+  mut tmp: list<bool> = xs;
+  tmp[i] = v;
+  return tmp;
+}
+
+fn set_i(xs: ref list<int>, i: ref int, v: ref int) -> list<int> !pure {
+  mut tmp: list<int> = xs;
+  tmp[i] = v;
+  return tmp;
+}
+
+fn next_rand() -> float !dom {
+  rng = (((rng * 1103515245) + 12345) % 2147483647);
+  if ((rng < 0)) {
+    rng = (0 - rng);
+  }
+  let rem: int = (rng % 10000);
+  mut out: float = 0.0;
+  mut t: int = rem;
+  while ((t >= 1000)) {
+    out += 0.1;
+    t -= 1000;
+  }
+  while ((t >= 100)) {
+    out += 0.01;
+    t -= 100;
+  }
+  while ((t >= 10)) {
+    out += 0.001;
+    t -= 10;
+  }
+  while ((t >= 1)) {
+    out += 0.0001;
+    t -= 1;
+  }
+  return out;
+}
+
+fn rand_range(lo: ref float, hi: ref float) -> float !dom {
+  return (lo + (next_rand() * (hi - lo)));
+}
+
+fn pan_for_x(x: ref float) -> float !pure {
+  return clamp_f(ref (x / 7.5), ref -0.85, ref 0.85);
+}
+
+fn sfx(hz: ref float, dur: ref float, gain: ref float, pan: ref float) -> void !dom {
+  if (sound) {
+    std::audio::tone(own hz, own dur, own gain, own pan);
+  }
+}
+
+fn trigger_burst(x: ref float, y: ref float, z: ref float) -> void !dom {
+  burst_x = x;
+  burst_y = y;
+  burst_z = z;
+  burst_t = 0.02;
+  std::three::position(ref "burst", own x, own y, own z);
+  std::three::sample(ref "burst", own 0.02, own 1.0);
+}
+
+fn set_status(msg: ref str) -> void !dom {
+  status_msg = msg;
+  status_timer = 2.2;
+}
+
+fn add_score(base_pts: ref int) -> void !dom {
+  score += (base_pts * combo);
+  if ((score > best_score)) {
+    best_score = score;
+  }
+  let new_sector: int = (1 + (score / 1200));
+  if ((new_sector > sector)) {
+    sector = new_sector;
+    set_status(ref "ENTERING NEW SECTOR");
+    sfx(ref 523.25, ref 0.14, ref 0.22, ref -0.3);
+    sfx(ref 659.25, ref 0.18, ref 0.22, ref 0.3);
+  }
+}
+
+fn spawn_enemy(i: ref int, z_pos: ref float) -> void !dom {
+  let bx_pos: float = rand_range(ref -5.2, ref 5.2);
+  let by_pos: float = rand_range(ref -2.6, ref 2.8);
+  e_base_x = set_f(ref e_base_x, ref i, ref bx_pos);
+  ex = set_f(ref ex, ref i, ref bx_pos);
+  ey = set_f(ref ey, ref i, ref by_pos);
+  ez = set_f(ref ez, ref i, ref z_pos);
+  e_phase = set_f(ref e_phase, ref i, ref rand_range(ref 0.0, ref 6.28));
+  e_on = set_b(ref e_on, ref i, ref true);
+  std::three::position(ref enemy_id(ref i), own bx_pos, own by_pos, own z_pos);
+}
+
+fn spawn_gate(i: ref int, z_pos: ref float) -> void !dom {
+  gx = set_f(ref gx, ref i, ref rand_range(ref -4.0, ref 4.0));
+  gy = set_f(ref gy, ref i, ref rand_range(ref -2.0, ref 2.2));
+  gz = set_f(ref gz, ref i, ref z_pos);
+  g_cleared = set_b(ref g_cleared, ref i, ref false);
+  std::three::position(ref gate_id(ref i), own gx[i], own gy[i], own z_pos);
+}
+
+fn spawn_ast(i: ref int, z_pos: ref float) -> void !dom {
+  ax = set_f(ref ax, ref i, ref rand_range(ref -6.0, ref 6.0));
+  ay = set_f(ref ay, ref i, ref rand_range(ref -3.0, ref 3.2));
+  az = set_f(ref az, ref i, ref z_pos);
+  a_hp = set_i(ref a_hp, ref i, ref 2);
+  std::three::position(ref ast_id(ref i), own ax[i], own ay[i], own z_pos);
+}
+
+fn spawn_boss() -> void !dom {
+  boss_active = true;
+  boss_max_hp = (20 + (sector * 6));
+  boss_hp = boss_max_hp;
+  boss_x = 0.0;
+  boss_y = 0.6;
+  boss_z = -58.0;
+  boss_phase = 0.0;
+  boss_fire_cd = 1.6;
+  std::three::position(ref "boss", own boss_x, own boss_y, own boss_z);
+  set_status(ref "WARNING: DREADNOUGHT DETECTED");
+  sfx(ref 110.0, ref 0.38, ref 0.32, ref 0.0);
+  sfx(ref 146.8, ref 0.34, ref 0.25, ref 0.0);
+}
+
+fn damage_player(amount: ref float) -> void !dom {
+  if ((invuln > 0.0)) {
+    return;
+  }
+  hull = std::math::max(own 0.0, own (hull - amount));
+  invuln = 0.85;
+  shake = 0.65;
+  combo = 1;
+  combo_timer = 0.0;
+  set_status(ref "HULL IMPACT DETECTED");
+  sfx(ref 92.0, ref 0.28, ref 0.35, ref pan_for_x(ref px));
+  sfx(ref 64.0, ref 0.34, ref 0.28, ref 0.0);
+  if ((hull <= 0.0)) {
+    hull_pct = 0;
+    mode = 3;
+    trigger_burst(ref px, ref py, ref 0.0);
+    hide_ship();
+    set_status(ref "VESSEL DESTROYED");
+    sfx(ref 196.0, ref 0.22, ref 0.28, ref -0.3);
+    sfx(ref 146.8, ref 0.36, ref 0.3, ref 0.3);
+  }
+}
+
+fn hide_ship() -> void !dom {
+  std::three::position(ref "ship_body", own 0.0, own -50.0, own 50.0);
+  std::three::position(ref "ship_cockpit", own 0.0, own -50.0, own 50.0);
+  std::three::position(ref "ship_wing_l", own 0.0, own -50.0, own 50.0);
+  std::three::position(ref "ship_wing_r", own 0.0, own -50.0, own 50.0);
+  std::three::position(ref "ship_eng_l", own 0.0, own -50.0, own 50.0);
+  std::three::position(ref "ship_eng_r", own 0.0, own -50.0, own 50.0);
+  std::three::position(ref "ship_shield", own 0.0, own -50.0, own 50.0);
+}
+
+fn update_ship_meshes() -> void !dom {
+  std::three::position(ref "ship_body", own px, own py, own 0.0);
+  std::three::rotation(ref "ship_body", own (-1.5708 + pitch), own 0.0, own roll);
+  std::three::position(ref "ship_cockpit", own px, own (py + 0.16), own 0.18);
+  std::three::rotation(ref "ship_cockpit", own pitch, own 0.0, own roll);
+  let cr: float = std::math::cos(own roll);
+  let sr: float = std::math::sin(own roll);
+  let wx: float = (0.72 * cr);
+  let wy: float = (0.72 * sr);
+  std::three::position(ref "ship_wing_l", own (px - wx), own ((py - wy) - 0.04), own 0.26);
+  std::three::rotation(ref "ship_wing_l", own (pitch * 0.5), own 0.28, own roll);
+  std::three::position(ref "ship_wing_r", own (px + wx), own ((py + wy) - 0.04), own 0.26);
+  std::three::rotation(ref "ship_wing_r", own (pitch * 0.5), own -0.28, own roll);
+  let ex_off: float = (0.34 * cr);
+  let ey_off: float = (0.34 * sr);
+  std::three::position(ref "ship_eng_l", own (px - ex_off), own ((py - ey_off) - 0.02), own 0.62);
+  std::three::position(ref "ship_eng_r", own (px + ex_off), own ((py + ey_off) - 0.02), own 0.62);
+  if ((invuln > 0.0)) {
+    std::three::position(ref "ship_shield", own px, own py, own 0.1);
+    std::three::rotation(ref "ship_shield", own (sim_t * 3.0), own (sim_t * 4.5), own 0.0);
+  } else {
+    std::three::position(ref "ship_shield", own 0.0, own -50.0, own 50.0);
+  }
+}
+
+fn fire_bolt() -> void !dom {
+  mut i: int = 0;
+  while ((i < 6)) {
+    if (!b_on[i]) {
+      mut side_x: float = 0.52;
+      if ((fire_side == 0)) {
+        side_x = -0.52;
+        fire_side = 1;
+      } else {
+        fire_side = 0;
+      }
+      bx = set_f(ref bx, ref i, ref (px + side_x));
+      by = set_f(ref by, ref i, ref (py - 0.04));
+      bz = set_f(ref bz, ref i, ref -0.9);
+      b_on = set_b(ref b_on, ref i, ref true);
+      std::three::position(ref bolt_id(ref i), own bx[i], own by[i], own bz[i]);
+      sfx(ref (740.0 + (side_x * 90.0)), ref 0.065, ref 0.14, ref pan_for_x(ref px));
+      return;
+    }
+    i += 1;
+  }
+}
+
+fn reset_world() -> void !dom {
+  score = 0;
+  combo = 1;
+  sector = 1;
+  kills = 0;
+  gates_cleared = 0;
+  hull = 100.0;
+  boost = 100.0;
+  hull_pct = 100;
+  boost_pct = 100;
+  combo_timer = 0.0;
+  next_boss_score = 1500;
+  boss_active = false;
+  boss_hp = 0;
+  px = 0.0;
+  py = 0.0;
+  vx = 0.0;
+  vy = 0.0;
+  roll = 0.0;
+  pitch = 0.0;
+  invuln = 0.0;
+  fire_cd = 0.0;
+  shake = 0.0;
+  fov = 58.0;
+  cam_x = 0.0;
+  cam_y = 1.15;
+  set_status(ref "ENGAGE HOSTILES — THREAD HYPER-GATES");
+  mut i: int = 0;
+  while ((i < 6)) {
+    b_on = set_b(ref b_on, ref i, ref false);
+    bz = set_f(ref bz, ref i, ref 100.0);
+    std::three::position(ref bolt_id(ref i), own 0.0, own -50.0, own 100.0);
+    i += 1;
+  }
+  i = 0;
+  while ((i < 5)) {
+    spawn_enemy(ref i, ref (-34.0 - (to_float(ref i) * 18.0)));
+    i += 1;
+  }
+  spawn_gate(ref 0, ref -45.0);
+  spawn_gate(ref 1, ref -92.0);
+  i = 0;
+  while ((i < 4)) {
+    spawn_ast(ref i, ref (-28.0 - (to_float(ref i) * 22.0)));
+    i += 1;
+  }
+  std::three::position(ref "boss", own 0.0, own -60.0, own 100.0);
+  eb_on = set_b(ref eb_on, ref 0, ref false);
+  eb_on = set_b(ref eb_on, ref 1, ref false);
+  std::three::position(ref "eb0", own 0.0, own -50.0, own 100.0);
+  std::three::position(ref "eb1", own 0.0, own -50.0, own 100.0);
+  update_ship_meshes();
+}
+
+fn on_start() -> void !dom {
+  std::web::title(ref "Aether Vanguard / Dyro 3D");
+  gpu = std::three::available();
+  std::three::camera(own 0.0, own 1.35, own 6.2);
+  std::three::look_at(own 0.0, own 0.2, own -18.0);
+  std::three::lens(own 58.0, own 0.0);
+  std::three::mesh(ref "sun", ref "sphere", ref "#ff7a3d", own 9.5);
+  std::three::shade(ref "sun", ref "shader_sun", ref "#13092b", ref "#ff9e5e");
+  std::three::position(ref "sun", own 14.0, own 9.5, own -112.0);
+  std::three::mesh(ref "dyson", ref "torus", ref "#63f0ff", own 14.2);
+  std::three::material(ref "dyson", own 0.85, own 0.18, own 1.4);
+  std::three::position(ref "dyson", own 14.0, own 9.5, own -112.0);
+  std::three::rotation(ref "dyson", own 1.12, own 0.35, own 0.0);
+  std::three::spin(ref "dyson", own 0.04, own 0.16, own 0.06);
+  std::three::particles(ref "stars", own 18000, own 777, ref "#9ce6ff", own 2.8);
+  std::three::trajectory(ref "stars", ref "shader_star_x", ref "shader_star_y", ref "shader_star_z");
+  std::three::particles(ref "burst", own 3200, own 991, ref "#ffbe6b", own 4.6);
+  std::three::trajectory(ref "burst", ref "shader_burst_x", ref "shader_burst_y", ref "shader_burst_z");
+  std::three::position(ref "burst", own 0.0, own -50.0, own 100.0);
+  std::three::mesh(ref "ship_body", ref "cone", ref "#d9f3ff", own 0.44);
+  std::three::material(ref "ship_body", own 0.78, own 0.2, own 0.35);
+  std::three::mesh(ref "ship_cockpit", ref "crystal", ref "#5cf6ff", own 0.24);
+  std::three::material(ref "ship_cockpit", own 0.2, own 0.08, own 2.2);
+  std::three::mesh(ref "ship_wing_l", ref "box", ref "#315b9c", own 0.34);
+  std::three::material(ref "ship_wing_l", own 0.72, own 0.24, own 0.35);
+  std::three::mesh(ref "ship_wing_r", ref "box", ref "#315b9c", own 0.34);
+  std::three::material(ref "ship_wing_r", own 0.72, own 0.24, own 0.35);
+  std::three::mesh(ref "ship_eng_l", ref "sphere", ref "#ff9d42", own 0.14);
+  std::three::material(ref "ship_eng_l", own 0.1, own 0.1, own 4.5);
+  std::three::mesh(ref "ship_eng_r", ref "sphere", ref "#ff9d42", own 0.14);
+  std::three::material(ref "ship_eng_r", own 0.1, own 0.1, own 4.5);
+  std::three::mesh(ref "ship_shield", ref "sphere", ref "#6cf7ff", own 1.15);
+  std::three::material(ref "ship_shield", own 0.2, own 0.1, own 2.5);
+  std::three::wireframe(ref "ship_shield", own true);
+  mut i: int = 0;
+  while ((i < 6)) {
+    let id: str = bolt_id(ref i);
+    std::three::mesh(ref id, ref "sphere", ref "#6afff5", own 0.14);
+    std::three::material(ref id, own 0.1, own 0.1, own 5.5);
+    std::three::position(ref id, own 0.0, own -50.0, own 100.0);
+    i += 1;
+  }
+  i = 0;
+  while ((i < 5)) {
+    let id: str = enemy_id(ref i);
+    std::three::mesh(ref id, ref "crystal", ref "#ff3b6b", own 0.62);
+    std::three::material(ref id, own 0.55, own 0.22, own 1.8);
+    std::three::spin(ref id, own 1.2, own 2.1, own 0.9);
+    std::three::position(ref id, own 0.0, own -50.0, own 100.0);
+    i += 1;
+  }
+  i = 0;
+  while ((i < 2)) {
+    let id: str = gate_id(ref i);
+    std::three::mesh(ref id, ref "torus", ref "#52f6ff", own 2.05);
+    std::three::shade(ref id, ref "shader_gate", ref "#093259", ref "#7dffff");
+    std::three::position(ref id, own 0.0, own -50.0, own 100.0);
+    i += 1;
+  }
+  i = 0;
+  while ((i < 4)) {
+    let id: str = ast_id(ref i);
+    std::three::mesh(ref id, ref "crystal", ref "#55688a", own 0.88);
+    std::three::material(ref id, own 0.42, own 0.68, own 0.12);
+    std::three::spin(ref id, own 0.7, own 0.95, own 0.5);
+    std::three::position(ref id, own 0.0, own -50.0, own 100.0);
+    i += 1;
+  }
+  std::three::mesh(ref "boss", ref "knot", ref "#ff365e", own 2.1);
+  std::three::shade(ref "boss", ref "shader_boss", ref "#2b0518", ref "#ff8c52");
+  std::three::spin(ref "boss", own 0.45, own 0.85, own 0.3);
+  std::three::position(ref "boss", own 0.0, own -60.0, own 100.0);
+  std::three::mesh(ref "eb0", ref "sphere", ref "#ff4769", own 0.36);
+  std::three::material(ref "eb0", own 0.1, own 0.1, own 5.0);
+  std::three::position(ref "eb0", own 0.0, own -50.0, own 100.0);
+  std::three::mesh(ref "eb1", ref "sphere", ref "#ff4769", own 0.36);
+  std::three::material(ref "eb1", own 0.1, own 0.1, own 5.0);
+  std::three::position(ref "eb1", own 0.0, own -50.0, own 100.0);
+  update_ship_meshes();
+}
+
+fn launch_game() -> void !dom {
+  std::audio::unlock();
+  std::audio::volume(own 0.65);
+  reset_world();
+  mode = 1;
+  sfx(ref 330.0, ref 0.12, ref 0.22, ref -0.35);
+  sfx(ref 440.0, ref 0.14, ref 0.22, ref 0.0);
+  sfx(ref 660.0, ref 0.22, ref 0.24, ref 0.35);
+}
+
+fn toggle_pause() -> void !dom {
+  if ((mode == 1)) {
+    mode = 2;
+  } else {
+    if ((mode == 2)) {
+      mode = 1;
+    }
+  }
+}
+
+fn toggle_sound() -> void !dom {
+  sound = !sound;
+  std::audio::mute(own !sound);
+}
+
+fn toggle_autofire() -> void !dom {
+  autofire = !autofire;
+}
+
+fn enter_fullscreen() -> void !dom {
+  std::web::fullscreen(own true);
+}
+
+fn on_dispose() -> void !dom {
+  std::audio::stop();
+  std::three::clear();
+}
+
+fn on_frame(now_ms: ref int, elapsed_ms: ref float, dt: ref float) -> bool !dom {
+  sim_t += dt;
+  let kp: bool = std::web::key_down(ref "KeyP");
+  if ((kp && !prev_p)) {
+    toggle_pause();
+  }
+  prev_p = kp;
+  let kr: bool = std::web::key_down(ref "KeyR");
+  if (((kr && !prev_r) && (((mode == 1) || (mode == 2)) || (mode == 3)))) {
+    launch_game();
+  }
+  prev_r = kr;
+  let km: bool = std::web::key_down(ref "KeyM");
+  if ((km && !prev_m)) {
+    toggle_sound();
+  }
+  prev_m = km;
+  let kf: bool = std::web::key_down(ref "KeyF");
+  if ((kf && !prev_f)) {
+    toggle_autofire();
+  }
+  prev_f = kf;
+  std::three::sample(ref "sun", own sim_t, own 0.35);
+  if ((mode != 1)) {
+    warp_t += (dt * 0.65);
+    std::three::sample(ref "stars", own warp_t, own 0.0);
+    if ((mode == 0)) {
+      px = (std::math::sin(own (sim_t * 0.9)) * 1.4);
+      py = (std::math::cos(own (sim_t * 1.3)) * 0.45);
+      roll = (0.0 - (std::math::cos(own (sim_t * 0.9)) * 0.28));
+      pitch = (std::math::sin(own (sim_t * 1.3)) * 0.1);
+      update_ship_meshes();
+      std::three::camera(own (px * 0.4), own (1.3 + (py * 0.3)), own 6.2);
+      std::three::look_at(own (px * 0.5), own (py * 0.4), own -20.0);
+      std::three::lens(own 58.0, own (roll * 0.15));
+    }
+    if ((burst_t < 1.2)) {
+      burst_t += (dt * 2.2);
+      std::three::sample(ref "burst", own burst_t, own std::math::max(own 0.0, own (1.0 - burst_t)));
+    }
+    return false;
+  }
+  let old_score: int = score;
+  let old_combo: int = combo;
+  let old_sector: int = sector;
+  let old_hull: int = hull_pct;
+  let old_boost: int = boost_pct;
+  let old_boss_hp: int = boss_hp;
+  let old_boss_on: bool = boss_active;
+  let old_mode: int = mode;
+  mut move_x: float = 0.0;
+  mut move_y: float = 0.0;
+  if ((std::web::key_down(ref "KeyA") || std::web::key_down(ref "ArrowLeft"))) {
+    move_x -= 1.0;
+  }
+  if ((std::web::key_down(ref "KeyD") || std::web::key_down(ref "ArrowRight"))) {
+    move_x += 1.0;
+  }
+  if ((std::web::key_down(ref "KeyW") || std::web::key_down(ref "ArrowUp"))) {
+    move_y += 1.0;
+  }
+  if ((std::web::key_down(ref "KeyS") || std::web::key_down(ref "ArrowDown"))) {
+    move_y -= 1.0;
+  }
+  let boosting: bool = ((std::web::key_down(ref "ShiftLeft") || std::web::key_down(ref "ShiftRight")) && (boost > 4.0));
+  mut speed_mult: float = (1.0 + (to_float(ref (sector - 1)) * 0.12));
+  if (boosting) {
+    boost = std::math::max(own 0.0, own (boost - (dt * 34.0)));
+    speed_mult *= 1.65;
+  } else {
+    boost = std::math::min(own 100.0, own (boost + (dt * 11.0)));
+  }
+  vx += (((move_x * 11.5) - vx) * clamp_f(ref (dt * 9.5), ref 0.0, ref 1.0));
+  vy += (((move_y * 8.8) - vy) * clamp_f(ref (dt * 9.5), ref 0.0, ref 1.0));
+  px = clamp_f(ref (px + (vx * dt)), ref -6.2, ref 6.2);
+  py = clamp_f(ref (py + (vy * dt)), ref -3.4, ref 3.6);
+  let target_roll: float = clamp_f(ref (0.0 - (vx * 0.065)), ref -0.72, ref 0.72);
+  let target_pitch: float = clamp_f(ref (vy * 0.045), ref -0.4, ref 0.4);
+  roll += ((target_roll - roll) * clamp_f(ref (dt * 11.0), ref 0.0, ref 1.0));
+  pitch += ((target_pitch - pitch) * clamp_f(ref (dt * 11.0), ref 0.0, ref 1.0));
+  if ((invuln > 0.0)) {
+    invuln = std::math::max(own 0.0, own (invuln - dt));
+  }
+  if ((shake > 0.0)) {
+    shake = std::math::max(own 0.0, own (shake - (dt * 1.9)));
+  }
+  if ((combo > 1)) {
+    combo_timer -= dt;
+    if ((combo_timer <= 0.0)) {
+      combo = 1;
+    }
+  }
+  if ((status_timer > 0.0)) {
+    status_timer -= dt;
+    if ((status_timer <= 0.0)) {
+      status_msg = "SYSTEMS NOMINAL";
+    }
+  }
+  if (((hull > 0.0) && (hull < 100.0))) {
+    hull = std::math::min(own 100.0, own (hull + (dt * 1.2)));
+  }
+  warp_t += (dt * (1.8 * speed_mult));
+  std::three::sample(ref "stars", own warp_t, own 0.0);
+  if ((burst_t < 1.2)) {
+    burst_t += (dt * 2.6);
+    std::three::sample(ref "burst", own burst_t, own std::math::max(own 0.0, own (1.0 - burst_t)));
+    if ((burst_t >= 1.2)) {
+      std::three::position(ref "burst", own 0.0, own -50.0, own 100.0);
+    }
+  }
+  if ((fire_cd > 0.0)) {
+    fire_cd -= dt;
+  }
+  if (((autofire || std::web::key_down(ref "Space")) && (fire_cd <= 0.0))) {
+    fire_bolt();
+    if (boosting) {
+      fire_cd = 0.11;
+    } else {
+      fire_cd = 0.15;
+    }
+  }
+  mut i: int = 0;
+  while ((i < 6)) {
+    if (b_on[i]) {
+      let nz: float = (bz[i] - (dt * 78.0));
+      bz = set_f(ref bz, ref i, ref nz);
+      if ((nz < -95.0)) {
+        b_on = set_b(ref b_on, ref i, ref false);
+        std::three::position(ref bolt_id(ref i), own 0.0, own -50.0, own 100.0);
+      } else {
+        std::three::position(ref bolt_id(ref i), own bx[i], own by[i], own nz);
+      }
+    }
+    i += 1;
+  }
+  let world_speed: float = (24.0 * speed_mult);
+  i = 0;
+  while ((i < 5)) {
+    if (e_on[i]) {
+      let nez: float = (ez[i] + (dt * (world_speed * 1.15)));
+      let nex: float = clamp_f(ref (e_base_x[i] + (std::math::sin(own ((sim_t * 2.3) + e_phase[i])) * 1.65)), ref -6.0, ref 6.0);
+      ez = set_f(ref ez, ref i, ref nez);
+      ex = set_f(ref ex, ref i, ref nex);
+      std::three::position(ref enemy_id(ref i), own nex, own ey[i], own nez);
+      mut hit: bool = false;
+      mut j: int = 0;
+      while ((j < 6)) {
+        if ((b_on[j] && !hit)) {
+          let dx: float = (bx[j] - nex);
+          let dy: float = (by[j] - ey[i]);
+          let dz: float = (bz[j] - nez);
+          if (((((dx * dx) + (dy * dy)) < 1.35) && (std::math::abs(own dz) < 2.2))) {
+            hit = true;
+            b_on = set_b(ref b_on, ref j, ref false);
+            std::three::position(ref bolt_id(ref j), own 0.0, own -50.0, own 100.0);
+            trigger_burst(ref nex, ref ey[i], ref nez);
+            kills += 1;
+            combo = (combo + 1);
+            if ((combo > 8)) {
+              combo = 8;
+            }
+            combo_timer = 5.5;
+            add_score(ref 100);
+            shake = std::math::max(own shake, own 0.18);
+            sfx(ref 180.0, ref 0.14, ref 0.24, ref pan_for_x(ref nex));
+            sfx(ref (520.0 + (to_float(ref combo) * 40.0)), ref 0.09, ref 0.16, ref pan_for_x(ref nex));
+            spawn_enemy(ref i, ref rand_range(ref -96.0, ref -72.0));
+          }
+        }
+        j += 1;
+      }
+      if ((!hit && (std::math::abs(own ez[i]) < 1.35))) {
+        let pdx: float = (px - ex[i]);
+        let pdy: float = (py - ey[i]);
+        if ((((pdx * pdx) + (pdy * pdy)) < 1.45)) {
+          trigger_burst(ref ex[i], ref ey[i], ref 0.0);
+          damage_player(ref 22.0);
+          spawn_enemy(ref i, ref rand_range(ref -96.0, ref -72.0));
+        }
+      }
+      if ((ez[i] > 8.0)) {
+        spawn_enemy(ref i, ref rand_range(ref -98.0, ref -74.0));
+      }
+    }
+    i += 1;
+  }
+  i = 0;
+  while ((i < 2)) {
+    let ngz: float = (gz[i] + (dt * world_speed));
+    gz = set_f(ref gz, ref i, ref ngz);
+    std::three::position(ref gate_id(ref i), own gx[i], own gy[i], own ngz);
+    std::three::sample(ref gate_id(ref i), own sim_t, own 0.5);
+    if ((!g_cleared[i] && (std::math::abs(own ngz) < 1.3))) {
+      let gdx: float = (px - gx[i]);
+      let gdy: float = (py - gy[i]);
+      if ((((gdx * gdx) + (gdy * gdy)) < 4.2)) {
+        g_cleared = set_b(ref g_cleared, ref i, ref true);
+        gates_cleared += 1;
+        boost = std::math::min(own 100.0, own (boost + 38.0));
+        combo = (combo + 1);
+        if ((combo > 8)) {
+          combo = 8;
+        }
+        combo_timer = 6.0;
+        add_score(ref 250);
+        set_status(ref "HYPER-GATE BOOSTED");
+        sfx(ref (440.0 + (to_float(ref combo) * 55.0)), ref 0.11, ref 0.22, ref -0.25);
+        sfx(ref (660.0 + (to_float(ref combo) * 55.0)), ref 0.16, ref 0.22, ref 0.25);
+      }
+    }
+    if ((ngz > 9.0)) {
+      spawn_gate(ref i, ref rand_range(ref -104.0, ref -82.0));
+    }
+    i += 1;
+  }
+  i = 0;
+  while ((i < 4)) {
+    let naz: float = (az[i] + (dt * (world_speed * 0.92)));
+    az = set_f(ref az, ref i, ref naz);
+    std::three::position(ref ast_id(ref i), own ax[i], own ay[i], own naz);
+    mut j: int = 0;
+    while ((j < 6)) {
+      if (b_on[j]) {
+        let dx: float = (bx[j] - ax[i]);
+        let dy: float = (by[j] - ay[i]);
+        let dz: float = (bz[j] - az[i]);
+        if (((((dx * dx) + (dy * dy)) < 1.65) && (std::math::abs(own dz) < 2.2))) {
+          b_on = set_b(ref b_on, ref j, ref false);
+          std::three::position(ref bolt_id(ref j), own 0.0, own -50.0, own 100.0);
+          let nhp: int = (a_hp[i] - 1);
+          a_hp = set_i(ref a_hp, ref i, ref nhp);
+          sfx(ref 240.0, ref 0.06, ref 0.14, ref pan_for_x(ref ax[i]));
+          if ((nhp <= 0)) {
+            trigger_burst(ref ax[i], ref ay[i], ref az[i]);
+            add_score(ref 60);
+            sfx(ref 130.0, ref 0.16, ref 0.22, ref pan_for_x(ref ax[i]));
+            spawn_ast(ref i, ref rand_range(ref -105.0, ref -80.0));
+          }
+        }
+      }
+      j += 1;
+    }
+    if ((std::math::abs(own az[i]) < 1.45)) {
+      let pdx: float = (px - ax[i]);
+      let pdy: float = (py - ay[i]);
+      if ((((pdx * pdx) + (pdy * pdy)) < 1.8)) {
+        trigger_burst(ref ax[i], ref ay[i], ref 0.0);
+        damage_player(ref 26.0);
+        spawn_ast(ref i, ref rand_range(ref -105.0, ref -80.0));
+      }
+    }
+    if ((az[i] > 9.0)) {
+      spawn_ast(ref i, ref rand_range(ref -105.0, ref -80.0));
+    }
+    i += 1;
+  }
+  if ((!boss_active && (score >= next_boss_score))) {
+    spawn_boss();
+  }
+  if (boss_active) {
+    boss_phase += dt;
+    if ((boss_z < -26.0)) {
+      boss_z += (dt * 16.0);
+    }
+    boss_x = (std::math::sin(own (boss_phase * 1.15)) * 4.4);
+    boss_y = (0.5 + (std::math::cos(own (boss_phase * 0.85)) * 1.4));
+    std::three::position(ref "boss", own boss_x, own boss_y, own boss_z);
+    std::three::sample(ref "boss", own sim_t, own 0.65);
+    boss_fire_cd -= dt;
+    if ((boss_fire_cd <= 0.0)) {
+      boss_fire_cd = std::math::max(own 0.75, own (1.55 - (to_float(ref sector) * 0.08)));
+      mut k: int = 0;
+      mut fired_orb: bool = false;
+      while ((k < 2)) {
+        if ((!eb_on[k] && !fired_orb)) {
+          eb_on = set_b(ref eb_on, ref k, ref true);
+          ebx = set_f(ref ebx, ref k, ref boss_x);
+          eby = set_f(ref eby, ref k, ref boss_y);
+          ebz = set_f(ref ebz, ref k, ref (boss_z + 2.0));
+          eb_vx = set_f(ref eb_vx, ref k, ref ((px - boss_x) * 0.85));
+          eb_vy = set_f(ref eb_vy, ref k, ref ((py - boss_y) * 0.85));
+          fired_orb = true;
+          sfx(ref 210.0, ref 0.14, ref 0.2, ref pan_for_x(ref boss_x));
+        }
+        k += 1;
+      }
+    }
+    mut j: int = 0;
+    while ((j < 6)) {
+      if ((b_on[j] && boss_active)) {
+        let dx: float = (bx[j] - boss_x);
+        let dy: float = (by[j] - boss_y);
+        let dz: float = (bz[j] - boss_z);
+        if (((((dx * dx) + (dy * dy)) < 6.8) && (std::math::abs(own dz) < 3.6))) {
+          b_on = set_b(ref b_on, ref j, ref false);
+          std::three::position(ref bolt_id(ref j), own 0.0, own -50.0, own 100.0);
+          boss_hp -= 1;
+          sfx(ref 310.0, ref 0.07, ref 0.18, ref pan_for_x(ref boss_x));
+          if ((boss_hp <= 0)) {
+            boss_active = false;
+            next_boss_score = (score + 2200);
+            trigger_burst(ref boss_x, ref boss_y, ref boss_z);
+            std::three::position(ref "boss", own 0.0, own -60.0, own 100.0);
+            hull = std::math::min(own 100.0, own (hull + 35.0));
+            boost = 100.0;
+            add_score(ref 1000);
+            shake = 0.85;
+            set_status(ref "DREADNOUGHT DESTROYED +1000");
+            sfx(ref 110.0, ref 0.35, ref 0.32, ref 0.0);
+            sfx(ref 523.25, ref 0.18, ref 0.24, ref -0.4);
+            sfx(ref 783.99, ref 0.26, ref 0.24, ref 0.4);
+          }
+        }
+      }
+      j += 1;
+    }
+  }
+  mut k: int = 0;
+  while ((k < 2)) {
+    if (eb_on[k]) {
+      let nebz: float = (ebz[k] + (dt * 30.0));
+      let nebx: float = (ebx[k] + (eb_vx[k] * dt));
+      let neby: float = (eby[k] + (eb_vy[k] * dt));
+      ebz = set_f(ref ebz, ref k, ref nebz);
+      ebx = set_f(ref ebx, ref k, ref nebx);
+      eby = set_f(ref eby, ref k, ref neby);
+      std::three::position(ref ebolt_id(ref k), own nebx, own neby, own nebz);
+      if ((std::math::abs(own nebz) < 1.3)) {
+        let dx: float = (px - nebx);
+        let dy: float = (py - neby);
+        if ((((dx * dx) + (dy * dy)) < 1.35)) {
+          eb_on = set_b(ref eb_on, ref k, ref false);
+          std::three::position(ref ebolt_id(ref k), own 0.0, own -50.0, own 100.0);
+          damage_player(ref 20.0);
+        }
+      }
+      if ((nebz > 8.0)) {
+        eb_on = set_b(ref eb_on, ref k, ref false);
+        std::three::position(ref ebolt_id(ref k), own 0.0, own -50.0, own 100.0);
+      }
+    }
+    k += 1;
+  }
+  if ((mode == 1)) {
+    update_ship_meshes();
+    mut target_fov: float = 58.0;
+    if (boosting) {
+      target_fov = 74.0;
+    }
+    fov += ((target_fov - fov) * clamp_f(ref (dt * 7.5), ref 0.0, ref 1.0));
+    cam_x += (((px * 0.42) - cam_x) * clamp_f(ref (dt * 6.5), ref 0.0, ref 1.0));
+    cam_y += (((1.25 + (py * 0.36)) - cam_y) * clamp_f(ref (dt * 6.5), ref 0.0, ref 1.0));
+    let sh_x: float = ((std::math::sin(own (sim_t * 54.0)) * shake) * 0.38);
+    let sh_y: float = ((std::math::cos(own (sim_t * 67.0)) * shake) * 0.32);
+    std::three::camera(own (cam_x + sh_x), own (cam_y + sh_y), own 6.2);
+    std::three::look_at(own (px * 0.55), own (py * 0.45), own -24.0);
+    std::three::lens(own fov, own (roll * 0.14));
+  }
+  hull_pct = 0;
+  mut th: float = hull;
+  while ((th >= 1.0)) {
+    hull_pct += 1;
+    th -= 1.0;
+  }
+  boost_pct = 0;
+  mut tb: float = boost;
+  while ((tb >= 1.0)) {
+    boost_pct += 1;
+    tb -= 1.0;
+  }
+  let changed: bool = ((((((((score != old_score) || (combo != old_combo)) || (sector != old_sector)) || (hull_pct != old_hull)) || (boost_pct != old_boost)) || (boss_hp != old_boss_hp)) || (boss_active != old_boss_on)) || (mode != old_mode));
+  return changed;
+}
+
+view app() !dom {
+  el div(class="crosshair") {
+    text("");
+  }
+  el div(class="hud-root") {
+    el div(class="top-bar") {
+      el div(class="panel telemetry") {
+        el div(class="stat") {
+          el span(class="label") {
+            text("SCORE");
+          }
+          el span(class="value") {
+            text(score);
+          }
+        }
+        el div(class="stat") {
+          el span(class="label") {
+            text("COMBO");
+          }
+          el span(class="value combo-val") {
+            text(combo);
+          }
+        }
+        el div(class="stat") {
+          el span(class="label") {
+            text("SECTOR");
+          }
+          el span(class="value") {
+            text(sector);
+          }
+        }
+        el div(class="stat") {
+          el span(class="label") {
+            text("BEST");
+          }
+          el span(class="value") {
+            text(best_score);
+          }
+        }
+      }
+      el div(class="center-banner") {
+        if (boss_active) {
+          el div(class="boss-bar") {
+            el div(class="boss-title") {
+              text("DREADNOUGHT CORE INTEGRITY");
+            }
+            el div(class="boss-hp") {
+              text(boss_hp);
+            }
+          }
+        }
+        el div(class="status-pill") {
+          text(status_msg);
+        }
+      }
+      el div(class="controls-row") {
+        el button(on_click=toggle_autofire) {
+          if (autofire) {
+            text("AUTO-FIRE: ON");
+          } else {
+            text("AUTO-FIRE: OFF");
+          }
+        }
+        el button(on_click=toggle_sound) {
+          if (sound) {
+            text("AUDIO: ON");
+          } else {
+            text("MUTED");
+          }
+        }
+        el button(on_click=toggle_pause) {
+          if ((mode == 2)) {
+            text("RESUME");
+          } else {
+            text("PAUSE");
+          }
+        }
+        el button(on_click=enter_fullscreen) {
+          text("FULLSCREEN");
+        }
+      }
+    }
+    el div(class="bottom-bar") {
+      el div(class="panel meters") {
+        el div(class="stat") {
+          el span(class="label") {
+            text("HULL %");
+          }
+          if ((hull_pct > 35)) {
+            el span(class="meter-val-hull") {
+              text(hull_pct);
+            }
+          } else {
+            el span(class="meter-val-warn") {
+              text(hull_pct);
+            }
+          }
+        }
+        el div(class="stat") {
+          el span(class="label") {
+            text("HYPER-BOOST %");
+          }
+          el span(class="meter-val-boost") {
+            text(boost_pct);
+          }
+        }
+      }
+      el div(class="panel hint") {
+        text("WASD / ARROWS: FLY  ·  SPACE: FIRE  ·  SHIFT: BOOST  ·  P: PAUSE  ·  R: RESTART");
+      }
+    }
+  }
+  if ((mode == 0)) {
+    el div(class="overlay") {
+      el div(class="card") {
+        el p(class="eyebrow") {
+          text("100% DYRO  ·  WEBGL 2 + GPU SHADERS + WEB AUDIO");
+        }
+        el h1() {
+          text("AETHER VANGUARD");
+        }
+        el p(class="sub") {
+          text("Pilot your interceptor through deep-space hyper-gates, shatter crimson drones, and defeat the Dreadnought Core.");
+        }
+        el div(class="keys-grid") {
+          el span(class="key-chip") {
+            text("WASD / ARROWS: STEER");
+          }
+          el span(class="key-chip") {
+            text("SPACE: PLASMA CANNONS");
+          }
+          el span(class="key-chip") {
+            text("SHIFT: HYPER-BOOST");
+          }
+          el span(class="key-chip") {
+            text("F: AUTO-FIRE");
+          }
+          el span(class="key-chip") {
+            text("M: MUTE");
+          }
+        }
+        if (!gpu) {
+          el p(class="sub") {
+            text("WebGL 2 is unavailable. Enable hardware acceleration in your browser.");
+          }
+        }
+        el button(class="cta", on_click=launch_game) {
+          text("LAUNCH MISSION");
+        }
+      }
+    }
+  }
+  if ((mode == 2)) {
+    el div(class="overlay") {
+      el div(class="card") {
+        el p(class="eyebrow") {
+          text("FLIGHT TELEMETRY HELD");
+        }
+        el h1() {
+          text("PAUSED");
+        }
+        el p(class="sub") {
+          text("Press P or click Resume to re-enter combat.");
+        }
+        el button(class="cta", on_click=toggle_pause) {
+          text("RESUME FLIGHT");
+        }
+      }
+    }
+  }
+  if ((mode == 3)) {
+    el div(class="overlay") {
+      el div(class="card") {
+        el p(class="eyebrow") {
+          text("MISSION DEBRIEF");
+        }
+        el h1() {
+          text("SIGNAL LOST");
+        }
+        el div(class="debrief-grid") {
+          el div(class="stat") {
+            el span(class="label") {
+              text("FINAL SCORE");
+            }
+            el span(class="value") {
+              text(score);
+            }
+          }
+          el div(class="stat") {
+            el span(class="label") {
+              text("BEST SCORE");
+            }
+            el span(class="value combo-val") {
+              text(best_score);
+            }
+          }
+          el div(class="stat") {
+            el span(class="label") {
+              text("KILLS");
+            }
+            el span(class="value") {
+              text(kills);
+            }
+          }
+          el div(class="stat") {
+            el span(class="label") {
+              text("GATES");
+            }
+            el span(class="value") {
+              text(gates_cleared);
+            }
+          }
+          el div(class="stat") {
+            el span(class="label") {
+              text("SECTOR");
+            }
+            el span(class="value") {
+              text(sector);
+            }
+          }
+        }
+        el button(class="cta", on_click=launch_game) {
+          text("FLY AGAIN");
+        }
+      }
+    }
+  }
+}

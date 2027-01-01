@@ -7,6 +7,7 @@ pub struct Module {
     pub extern_crates: Vec<ExternCrateDecl>,
     pub extern_fns: Vec<ExternFnDecl>,
     pub extern_c_fns: Vec<ExternCFnDecl>,
+    pub extern_js_fns: Vec<ExternJsFnDecl>,
     pub states: Vec<StateDecl>,
     pub styles: Vec<StyleDecl>,
     pub structs: Vec<StructDecl>,
@@ -32,6 +33,7 @@ pub struct StyleDecl {
 #[derive(Debug, Clone)]
 pub struct ViewDecl {
     pub name: String,
+    pub params: Vec<Param>,
     pub body: Vec<UiNode>,
     pub span: Span,
 }
@@ -77,12 +79,27 @@ pub enum UiNodeKind {
         then_nodes: Vec<UiNode>,
         else_nodes: Vec<UiNode>,
     },
+    ComponentCall {
+        name: String,
+        args: Vec<CallArg>,
+        children: Vec<UiNode>,
+    },
+    Slot,
 }
 
 #[derive(Debug, Clone)]
 pub struct ImportDecl {
     pub path: Vec<String>,
     pub span: Span,
+}
+
+impl ImportDecl {
+    pub fn standard_module(&self) -> Option<&str> {
+        match self.path.as_slice() {
+            [root, name] if root == "std" => Some(name),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +122,16 @@ pub struct ExternFnDecl {
 #[derive(Debug, Clone)]
 pub struct ExternCFnDecl {
     pub lib: Option<String>,
+    pub name: String,
+    pub params: Vec<Param>,
+    pub ret_type: Option<Type>,
+    pub effect: Option<Effect>,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternJsFnDecl {
+    pub module: String,
     pub name: String,
     pub params: Vec<Param>,
     pub ret_type: Option<Type>,

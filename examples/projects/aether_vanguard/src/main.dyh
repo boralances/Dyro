@@ -1,0 +1,1123 @@
+import std::three
+import std::web
+import std::audio
+import std::math
+
+# ── Game Mode & Telemetry State ──────────────────────────────────────────────
+# mode: 0 = Title, 1 = Playing, 2 = Paused, 3 = Game Over
+state mode = 0
+state gpu = true
+state sound = true
+state autofire = true
+
+state score = 0
+state best_score = 0
+state combo = 1
+state sector = 1
+state kills = 0
+state gates_cleared = 0
+state hull_pct = 100
+state boost_pct = 100
+state boss_active = false
+state boss_hp = 0
+state status_msg = "SYSTEMS NOMINAL"
+
+# ── Internal Simulation State ────────────────────────────────────────────────
+state sim_t = 0.0
+state warp_t = 0.0
+state rng = 133742
+state combo_timer = 0.0
+state next_boss_score = 1500
+state status_timer = 0.0
+
+# Player ship physics
+state px = 0.0
+state py = 0.0
+state vx = 0.0
+state vy = 0.0
+state roll = 0.0
+state pitch = 0.0
+state hull = 100.0
+state boost = 100.0
+state invuln = 0.0
+state fire_cd = 0.0
+state fire_side = 0
+state shake = 0.0
+state fov = 58.0
+state cam_x = 0.0
+state cam_y = 1.15
+
+# Input edge-detection
+state prev_p = false
+state prev_r = false
+state prev_m = false
+state prev_f = false
+
+# Shockwave burst particle state
+state burst_t = 2.0
+state burst_x = 0.0
+state burst_y = 0.0
+state burst_z = -40.0
+
+# Pooled Player Plasma Bolts (6 slots)
+state bx: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+state by: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+state bz: list[float] = [100.0, 100.0, 100.0, 100.0, 100.0, 100.0]
+state b_on: list[bool] = [false, false, false, false, false, false]
+
+# Pooled Enemy Interceptors (5 slots)
+state ex: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+state ey: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+state ez: list[float] = [-30.0, -48.0, -66.0, -84.0, -102.0]
+state e_base_x: list[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+state e_phase: list[float] = [0.0, 1.3, 2.6, 3.9, 5.2]
+state e_on: list[bool] = [false, false, false, false, false]
+
+# Pooled Hyper-Boost Gates (2 slots)
+state gx: list[float] = [0.0, 0.0]
+state gy: list[float] = [0.0, 0.0]
+state gz: list[float] = [-42.0, -88.0]
+state g_cleared: list[bool] = [false, false]
+
+# Pooled Asteroid Pylons (4 slots)
+state ax: list[float] = [0.0, 0.0, 0.0, 0.0]
+state ay: list[float] = [0.0, 0.0, 0.0, 0.0]
+state az: list[float] = [-26.0, -52.0, -78.0, -104.0]
+state a_hp: list[int] = [2, 2, 2, 2]
+
+# Boss Dreadnought & Boss Orbs (2 slots)
+state boss_x = 0.0
+state boss_y = 0.4
+state boss_z = -46.0
+state boss_phase = 0.0
+state boss_fire_cd = 1.4
+state boss_max_hp = 24
+state ebx: list[float] = [0.0, 0.0]
+state eby: list[float] = [0.0, 0.0]
+state ebz: list[float] = [100.0, 100.0]
+state eb_vx: list[float] = [0.0, 0.0]
+state eb_vy: list[float] = [0.0, 0.0]
+state eb_on: list[bool] = [false, false]
+
+# ── AAA Glassmorphic Sci-Fi Styling ──────────────────────────────────────────
+style:
+    * { box-sizing: border-box; user-select: none; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 44%, #0b1838 0%, #050a18 52%, #02040a 100%); color: #eef7ff; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    canvas { position: fixed; inset: 0; width: 100vw!important; height: 100dvh!important; pointer-events: none; }
+    .hud-root { position: fixed; inset: 0; pointer-events: none; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 26px; z-index: 10; }
+    .top-bar { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+    .panel { background: rgba(7, 15, 34, 0.68); border: 1px solid rgba(102, 232, 255, 0.28); border-radius: 14px; padding: 12px 18px; backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+    .telemetry { display: flex; gap: 22px; align-items: center; }
+    .stat { display: flex; flex-direction: column; }
+    .label { font-size: 10px; letter-spacing: 0.22em; color: #7ad7f0; text-transform: uppercase; font-weight: 700; }
+    .value { font-size: 26px; font-weight: 800; letter-spacing: 0.04em; color: #ffffff; line-height: 1.1; }
+    .combo-val { color: #ffcf6e; text-shadow: 0 0 16px rgba(255, 207, 110, 0.55); }
+    .controls-row { display: flex; gap: 8px; pointer-events: auto; }
+    button { pointer-events: auto; background: rgba(12, 24, 52, 0.84); border: 1px solid rgba(114, 214, 255, 0.38); border-radius: 999px; color: #eaf6ff; font: 700 12px 'Segoe UI', system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; padding: 9px 16px; cursor: pointer; transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease; }
+    button:hover { background: rgba(24, 52, 102, 0.92); border-color: #79f6ff; transform: translateY(-1px); }
+    .cta { background: linear-gradient(135deg, #5ef2ff 0%, #39b8ff 100%); color: #041022; border-color: transparent; padding: 14px 34px; font-size: 15px; letter-spacing: 0.18em; box-shadow: 0 0 28px rgba(94, 242, 255, 0.45); }
+    .cta:hover { background: linear-gradient(135deg, #98fbff 0%, #66cbff 100%); transform: scale(1.03); }
+    .center-banner { align-self: center; text-align: center; }
+    .boss-bar { background: rgba(48, 8, 22, 0.78); border: 1px solid rgba(255, 92, 128, 0.65); border-radius: 12px; padding: 8px 20px; min-width: 280px; box-shadow: 0 0 24px rgba(255, 58, 102, 0.35); }
+    .boss-title { font-size: 11px; letter-spacing: 0.24em; color: #ff8aa8; font-weight: 800; }
+    .boss-hp { font-size: 20px; font-weight: 800; color: #fff; margin-top: 2px; }
+    .status-pill { font-size: 11px; letter-spacing: 0.24em; color: #8af6ff; font-weight: 700; text-transform: uppercase; text-shadow: 0 0 12px rgba(138, 246, 255, 0.5); margin-top: 6px; }
+    .bottom-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+    .meters { display: flex; gap: 18px; }
+    .meter-val-hull { font-size: 22px; font-weight: 800; color: #67ffbc; }
+    .meter-val-warn { font-size: 22px; font-weight: 800; color: #ff627d; }
+    .meter-val-boost { font-size: 22px; font-weight: 800; color: #63e2ff; }
+    .hint { font-size: 11px; letter-spacing: 0.14em; color: #9db9d8; text-transform: uppercase; }
+    .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 45%, rgba(6, 15, 36, 0.45), rgba(2, 5, 14, 0.82)); z-index: 20; pointer-events: auto; }
+    .card { max-width: 560px; width: 92%; text-align: center; background: rgba(7, 15, 34, 0.82); border: 1px solid rgba(110, 232, 255, 0.35); border-radius: 22px; padding: 34px 30px; backdrop-filter: blur(14px); box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65); }
+    .eyebrow { font-size: 11px; letter-spacing: 0.32em; color: #66f0ff; font-weight: 700; text-transform: uppercase; margin: 0 0 8px; }
+    h1 { margin: 0 0 10px; font-size: clamp(32px, 5vw, 52px); font-weight: 900; letter-spacing: 0.12em; background: linear-gradient(180deg, #ffffff 0%, #8de8ff 100%); -webkit-background-clip: text; color: #e8f8ff; }
+    .sub { margin: 0 0 24px; color: #a7c2e0; font-size: 14px; line-height: 1.6; }
+    .keys-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 26px; }
+    .key-chip { background: rgba(18, 36, 74, 0.78); border: 1px solid rgba(122, 215, 240, 0.28); border-radius: 8px; padding: 6px 11px; font-size: 11px; letter-spacing: 0.08em; color: #d5ecff; }
+    .debrief-grid { display: flex; justify-content: center; gap: 22px; flex-wrap: wrap; margin: 0 0 26px; }
+    .crosshair { position: fixed; left: 50%; top: 50%; width: 24px; height: 24px; margin-left: -12px; margin-top: -12px; border: 1px solid rgba(110, 244, 255, 0.32); border-radius: 50%; pointer-events: none; z-index: 5; }
+
+# ── Dyro-to-GLSL GPU Shaders ─────────────────────────────────────────────────
+fn shader_sun(u: float, v: float, t: float, energy: float) -> float:
+    warp = std::math::sin(u * 18.849556 + t * 0.8) * 0.5
+    bands = std::math::sin(v * 30.0 + warp * 4.5 + t * 1.4)
+    flare = std::math::cos(v * 72.0 - warp * 5.0 - t * 1.1)
+    return 0.32 + bands * 0.24 + flare * 0.12 + energy * 0.3
+
+fn shader_gate(u: float, v: float, t: float, energy: float) -> float:
+    ring = std::math::sin(u * 25.13274 + t * 5.2)
+    pulse = std::math::cos(v * 18.849556 - t * 3.8)
+    return 0.45 + ring * 0.25 + pulse * 0.18 + energy * 0.25
+
+fn shader_boss(u: float, v: float, t: float, energy: float) -> float:
+    vein = std::math::sin(u * 31.4159 + t * 3.5) * std::math::cos(v * 22.0 - t * 2.4)
+    core = std::math::sin((u + v) * 18.0 + t * 4.0)
+    return 0.38 + vein * 0.32 + core * 0.15 + energy * 0.35
+
+# 18,000-particle 3D warp starfield (infinite seamless Z wrap via floor)
+fn shader_star_x(u: float, v: float, t: float, energy: float) -> float:
+    angle = u * 6.2831853
+    radius = 4.2 + v * 28.0
+    return radius * std::math::cos(angle)
+
+fn shader_star_y(u: float, v: float, t: float, energy: float) -> float:
+    angle = u * 6.2831853
+    radius = 4.2 + v * 28.0
+    return radius * std::math::sin(angle)
+
+fn shader_star_z(u: float, v: float, t: float, energy: float) -> float:
+    raw = u * 17.31 + v * 43.17 + t * 0.42
+    frac = raw - std::math::floor(raw)
+    return -130.0 + frac * 145.0
+
+# 3,200-particle 3D spherical shockwave burst
+fn shader_burst_x(u: float, v: float, t: float, energy: float) -> float:
+    theta = u * 6.2831853
+    phi = (v - 0.5) * 3.1415926
+    r = t * (4.5 + energy * 4.0) * (0.4 + 0.6 * std::math::sin(u * 97.0))
+    return r * std::math::cos(phi) * std::math::cos(theta)
+
+fn shader_burst_y(u: float, v: float, t: float, energy: float) -> float:
+    theta = u * 6.2831853
+    phi = (v - 0.5) * 3.1415926
+    r = t * (4.5 + energy * 4.0) * (0.4 + 0.6 * std::math::cos(v * 83.0))
+    return r * std::math::sin(phi)
+
+fn shader_burst_z(u: float, v: float, t: float, energy: float) -> float:
+    theta = u * 6.2831853
+    phi = (v - 0.5) * 3.1415926
+    r = t * (4.5 + energy * 4.0) * (0.4 + 0.6 * std::math::sin((u + v) * 61.0))
+    return r * std::math::cos(phi) * std::math::sin(theta)
+
+# ── Helper Functions ─────────────────────────────────────────────────────────
+fn bolt_id(i: int) -> str:
+    if i == 0:
+        return "b0"
+    if i == 1:
+        return "b1"
+    if i == 2:
+        return "b2"
+    if i == 3:
+        return "b3"
+    if i == 4:
+        return "b4"
+    return "b5"
+
+fn enemy_id(i: int) -> str:
+    if i == 0:
+        return "e0"
+    if i == 1:
+        return "e1"
+    if i == 2:
+        return "e2"
+    if i == 3:
+        return "e3"
+    return "e4"
+
+fn gate_id(i: int) -> str:
+    if i == 0:
+        return "g0"
+    return "g1"
+
+fn ast_id(i: int) -> str:
+    if i == 0:
+        return "a0"
+    if i == 1:
+        return "a1"
+    if i == 2:
+        return "a2"
+    return "a3"
+
+fn ebolt_id(i: int) -> str:
+    if i == 0:
+        return "eb0"
+    return "eb1"
+
+fn clamp_f(v: float, lo: float, hi: float) -> float:
+    return std::math::max(lo, std::math::min(hi, v))
+
+fn to_float(n: int) -> float:
+    out = 0.0
+    t = n
+    while t > 0:
+        out += 1.0
+        t -= 1
+    return out
+
+fn set_f(xs: list[float], i: int, v: float) -> list[float]:
+    tmp = xs
+    tmp[i] = v
+    return tmp
+
+fn set_b(xs: list[bool], i: int, v: bool) -> list[bool]:
+    tmp = xs
+    tmp[i] = v
+    return tmp
+
+fn set_i(xs: list[int], i: int, v: int) -> list[int]:
+    tmp = xs
+    tmp[i] = v
+    return tmp
+
+fn next_rand() -> float:
+    rng = (rng * 1103515245 + 12345) % 2147483647
+    if rng < 0:
+        rng = 0 - rng
+    rem = rng % 10000
+    # Convert 0..9999 to 0.0..0.9999 via binary-style accumulation? No, simple loop-free scaling:
+    # We can use a small helper or float step:
+    out = 0.0
+    t = rem
+    while t >= 1000:
+        out += 0.1
+        t -= 1000
+    while t >= 100:
+        out += 0.01
+        t -= 100
+    while t >= 10:
+        out += 0.001
+        t -= 10
+    while t >= 1:
+        out += 0.0001
+        t -= 1
+    return out
+
+fn rand_range(lo: float, hi: float) -> float:
+    return lo + next_rand() * (hi - lo)
+
+fn pan_for_x(x: float) -> float:
+    return clamp_f(x / 7.5, -0.85, 0.85)
+
+fn sfx(hz: float, dur: float, gain: float, pan: float):
+    if sound:
+        std::audio::tone(hz, dur, gain, pan)
+
+fn trigger_burst(x: float, y: float, z: float):
+    burst_x = x
+    burst_y = y
+    burst_z = z
+    burst_t = 0.02
+    std::three::position("burst", x, y, z)
+    std::three::sample("burst", 0.02, 1.0)
+
+fn set_status(msg: str):
+    status_msg = msg
+    status_timer = 2.2
+
+fn add_score(base_pts: int):
+    score += base_pts * combo
+    if score > best_score:
+        best_score = score
+    new_sector = 1 + (score / 1200)
+    if new_sector > sector:
+        sector = new_sector
+        set_status("ENTERING NEW SECTOR")
+        sfx(523.25, 0.14, 0.22, -0.3)
+        sfx(659.25, 0.18, 0.22, 0.3)
+
+fn spawn_enemy(i: int, z_pos: float):
+    bx_pos = rand_range(-5.2, 5.2)
+    by_pos = rand_range(-2.6, 2.8)
+    e_base_x = set_f(e_base_x, i, bx_pos)
+    ex = set_f(ex, i, bx_pos)
+    ey = set_f(ey, i, by_pos)
+    ez = set_f(ez, i, z_pos)
+    e_phase = set_f(e_phase, i, rand_range(0.0, 6.28))
+    e_on = set_b(e_on, i, true)
+    std::three::position(enemy_id(i), bx_pos, by_pos, z_pos)
+
+fn spawn_gate(i: int, z_pos: float):
+    gx = set_f(gx, i, rand_range(-4.0, 4.0))
+    gy = set_f(gy, i, rand_range(-2.0, 2.2))
+    gz = set_f(gz, i, z_pos)
+    g_cleared = set_b(g_cleared, i, false)
+    std::three::position(gate_id(i), gx[i], gy[i], z_pos)
+
+fn spawn_ast(i: int, z_pos: float):
+    ax = set_f(ax, i, rand_range(-6.0, 6.0))
+    ay = set_f(ay, i, rand_range(-3.0, 3.2))
+    az = set_f(az, i, z_pos)
+    a_hp = set_i(a_hp, i, 2)
+    std::three::position(ast_id(i), ax[i], ay[i], z_pos)
+
+fn spawn_boss():
+    boss_active = true
+    boss_max_hp = 20 + sector * 6
+    boss_hp = boss_max_hp
+    boss_x = 0.0
+    boss_y = 0.6
+    boss_z = -58.0
+    boss_phase = 0.0
+    boss_fire_cd = 1.6
+    std::three::position("boss", boss_x, boss_y, boss_z)
+    set_status("WARNING: DREADNOUGHT DETECTED")
+    sfx(110.0, 0.38, 0.32, 0.0)
+    sfx(146.8, 0.34, 0.25, 0.0)
+
+fn damage_player(amount: float):
+    if invuln > 0.0:
+        return
+    hull = std::math::max(0.0, hull - amount)
+    invuln = 0.85
+    shake = 0.65
+    combo = 1
+    combo_timer = 0.0
+    set_status("HULL IMPACT DETECTED")
+    sfx(92.0, 0.28, 0.35, pan_for_x(px))
+    sfx(64.0, 0.34, 0.28, 0.0)
+    if hull <= 0.0:
+        hull_pct = 0
+        mode = 3
+        trigger_burst(px, py, 0.0)
+        hide_ship()
+        set_status("VESSEL DESTROYED")
+        sfx(196.0, 0.22, 0.28, -0.3)
+        sfx(146.8, 0.36, 0.3, 0.3)
+
+fn hide_ship():
+    std::three::position("ship_body", 0.0, -50.0, 50.0)
+    std::three::position("ship_cockpit", 0.0, -50.0, 50.0)
+    std::three::position("ship_wing_l", 0.0, -50.0, 50.0)
+    std::three::position("ship_wing_r", 0.0, -50.0, 50.0)
+    std::three::position("ship_eng_l", 0.0, -50.0, 50.0)
+    std::three::position("ship_eng_r", 0.0, -50.0, 50.0)
+    std::three::position("ship_shield", 0.0, -50.0, 50.0)
+
+fn update_ship_meshes():
+    # Fuselage cone pointed into -Z
+    std::three::position("ship_body", px, py, 0.0)
+    std::three::rotation("ship_body", -1.5708 + pitch, 0.0, roll)
+
+    # Cockpit crystal slightly above/behind nose
+    std::three::position("ship_cockpit", px, py + 0.16, 0.18)
+    std::three::rotation("ship_cockpit", pitch, 0.0, roll)
+
+    # Swept left/right wings rotated by banking roll
+    cr = std::math::cos(roll)
+    sr = std::math::sin(roll)
+    wx = 0.72 * cr
+    wy = 0.72 * sr
+    std::three::position("ship_wing_l", px - wx, py - wy - 0.04, 0.26)
+    std::three::rotation("ship_wing_l", pitch * 0.5, 0.28, roll)
+    std::three::position("ship_wing_r", px + wx, py + wy - 0.04, 0.26)
+    std::three::rotation("ship_wing_r", pitch * 0.5, -0.28, roll)
+
+    # Twin glowing engine cores
+    ex_off = 0.34 * cr
+    ey_off = 0.34 * sr
+    std::three::position("ship_eng_l", px - ex_off, py - ey_off - 0.02, 0.62)
+    std::three::position("ship_eng_r", px + ex_off, py + ey_off - 0.02, 0.62)
+
+    # Wireframe shield visible during invulnerability flash
+    if invuln > 0.0:
+        std::three::position("ship_shield", px, py, 0.1)
+        std::three::rotation("ship_shield", sim_t * 3.0, sim_t * 4.5, 0.0)
+    else:
+        std::three::position("ship_shield", 0.0, -50.0, 50.0)
+
+fn fire_bolt():
+    i = 0
+    while i < 6:
+        if not b_on[i]:
+            side_x = 0.52
+            if fire_side == 0:
+                side_x = -0.52
+                fire_side = 1
+            else:
+                fire_side = 0
+            bx = set_f(bx, i, px + side_x)
+            by = set_f(by, i, py - 0.04)
+            bz = set_f(bz, i, -0.9)
+            b_on = set_b(b_on, i, true)
+            std::three::position(bolt_id(i), bx[i], by[i], bz[i])
+            sfx(740.0 + side_x * 90.0, 0.065, 0.14, pan_for_x(px))
+            return
+        i += 1
+
+fn reset_world():
+    score = 0
+    combo = 1
+    sector = 1
+    kills = 0
+    gates_cleared = 0
+    hull = 100.0
+    boost = 100.0
+    hull_pct = 100
+    boost_pct = 100
+    combo_timer = 0.0
+    next_boss_score = 1500
+    boss_active = false
+    boss_hp = 0
+    px = 0.0
+    py = 0.0
+    vx = 0.0
+    vy = 0.0
+    roll = 0.0
+    pitch = 0.0
+    invuln = 0.0
+    fire_cd = 0.0
+    shake = 0.0
+    fov = 58.0
+    cam_x = 0.0
+    cam_y = 1.15
+    set_status("ENGAGE HOSTILES — THREAD HYPER-GATES")
+
+    i = 0
+    while i < 6:
+        b_on = set_b(b_on, i, false)
+        bz = set_f(bz, i, 100.0)
+        std::three::position(bolt_id(i), 0.0, -50.0, 100.0)
+        i += 1
+
+    i = 0
+    while i < 5:
+        spawn_enemy(i, -34.0 - (to_float(i) * 18.0))
+        i += 1
+
+    spawn_gate(0, -45.0)
+    spawn_gate(1, -92.0)
+
+    i = 0
+    while i < 4:
+        spawn_ast(i, -28.0 - (to_float(i) * 22.0))
+        i += 1
+
+    std::three::position("boss", 0.0, -60.0, 100.0)
+    eb_on = set_b(eb_on, 0, false)
+    eb_on = set_b(eb_on, 1, false)
+    std::three::position("eb0", 0.0, -50.0, 100.0)
+    std::three::position("eb1", 0.0, -50.0, 100.0)
+    update_ship_meshes()
+
+# ── Lifecycle & UI Actions ───────────────────────────────────────────────────
+fn on_start():
+    std::web::title("Aether Vanguard / Dyro 3D")
+    gpu = std::three::available()
+    std::three::camera(0.0, 1.35, 6.2)
+    std::three::look_at(0.0, 0.2, -18.0)
+    std::three::lens(58.0, 0.0)
+
+    # Deep-space plasma sun & rotating Dyson ring
+    std::three::mesh("sun", "sphere", "#ff7a3d", 9.5)
+    std::three::shade("sun", "shader_sun", "#13092b", "#ff9e5e")
+    std::three::position("sun", 14.0, 9.5, -112.0)
+    std::three::mesh("dyson", "torus", "#63f0ff", 14.2)
+    std::three::material("dyson", 0.85, 0.18, 1.4)
+    std::three::position("dyson", 14.0, 9.5, -112.0)
+    std::three::rotation("dyson", 1.12, 0.35, 0.0)
+    std::three::spin("dyson", 0.04, 0.16, 0.06)
+
+    # 18,000-star GPU warp field + 3,200-particle shockwave burst
+    std::three::particles("stars", 18000, 777, "#9ce6ff", 2.8)
+    std::three::trajectory("stars", "shader_star_x", "shader_star_y", "shader_star_z")
+    std::three::particles("burst", 3200, 991, "#ffbe6b", 4.6)
+    std::three::trajectory("burst", "shader_burst_x", "shader_burst_y", "shader_burst_z")
+    std::three::position("burst", 0.0, -50.0, 100.0)
+
+    # Multi-part Player Starfighter
+    std::three::mesh("ship_body", "cone", "#d9f3ff", 0.44)
+    std::three::material("ship_body", 0.78, 0.2, 0.35)
+    std::three::mesh("ship_cockpit", "crystal", "#5cf6ff", 0.24)
+    std::three::material("ship_cockpit", 0.2, 0.08, 2.2)
+    std::three::mesh("ship_wing_l", "box", "#315b9c", 0.34)
+    std::three::material("ship_wing_l", 0.72, 0.24, 0.35)
+    std::three::mesh("ship_wing_r", "box", "#315b9c", 0.34)
+    std::three::material("ship_wing_r", 0.72, 0.24, 0.35)
+    std::three::mesh("ship_eng_l", "sphere", "#ff9d42", 0.14)
+    std::three::material("ship_eng_l", 0.1, 0.1, 4.5)
+    std::three::mesh("ship_eng_r", "sphere", "#ff9d42", 0.14)
+    std::three::material("ship_eng_r", 0.1, 0.1, 4.5)
+    std::three::mesh("ship_shield", "sphere", "#6cf7ff", 1.15)
+    std::three::material("ship_shield", 0.2, 0.1, 2.5)
+    std::three::wireframe("ship_shield", true)
+
+    # Pooled Player Plasma Bolts
+    i = 0
+    while i < 6:
+        id = bolt_id(i)
+        std::three::mesh(id, "sphere", "#6afff5", 0.14)
+        std::three::material(id, 0.1, 0.1, 5.5)
+        std::three::position(id, 0.0, -50.0, 100.0)
+        i += 1
+
+    # Pooled Enemy Interceptors
+    i = 0
+    while i < 5:
+        id = enemy_id(i)
+        std::three::mesh(id, "crystal", "#ff3b6b", 0.62)
+        std::three::material(id, 0.55, 0.22, 1.8)
+        std::three::spin(id, 1.2, 2.1, 0.9)
+        std::three::position(id, 0.0, -50.0, 100.0)
+        i += 1
+
+    # Pooled Hyper-Boost Gates (custom Dyro shader)
+    i = 0
+    while i < 2:
+        id = gate_id(i)
+        std::three::mesh(id, "torus", "#52f6ff", 2.05)
+        std::three::shade(id, "shader_gate", "#093259", "#7dffff")
+        std::three::position(id, 0.0, -50.0, 100.0)
+        i += 1
+
+    # Pooled Asteroid Pylons
+    i = 0
+    while i < 4:
+        id = ast_id(i)
+        std::three::mesh(id, "crystal", "#55688a", 0.88)
+        std::three::material(id, 0.42, 0.68, 0.12)
+        std::three::spin(id, 0.7, 0.95, 0.5)
+        std::three::position(id, 0.0, -50.0, 100.0)
+        i += 1
+
+    # Dreadnought Boss & Plasma Orbs
+    std::three::mesh("boss", "knot", "#ff365e", 2.1)
+    std::three::shade("boss", "shader_boss", "#2b0518", "#ff8c52")
+    std::three::spin("boss", 0.45, 0.85, 0.3)
+    std::three::position("boss", 0.0, -60.0, 100.0)
+
+    std::three::mesh("eb0", "sphere", "#ff4769", 0.36)
+    std::three::material("eb0", 0.1, 0.1, 5.0)
+    std::three::position("eb0", 0.0, -50.0, 100.0)
+    std::three::mesh("eb1", "sphere", "#ff4769", 0.36)
+    std::three::material("eb1", 0.1, 0.1, 5.0)
+    std::three::position("eb1", 0.0, -50.0, 100.0)
+
+    update_ship_meshes()
+
+fn launch_game():
+    std::audio::unlock()
+    std::audio::volume(0.65)
+    reset_world()
+    mode = 1
+    sfx(330.0, 0.12, 0.22, -0.35)
+    sfx(440.0, 0.14, 0.22, 0.0)
+    sfx(660.0, 0.22, 0.24, 0.35)
+
+fn toggle_pause():
+    if mode == 1:
+        mode = 2
+    else:
+        if mode == 2:
+            mode = 1
+
+fn toggle_sound():
+    sound = not sound
+    std::audio::mute(not sound)
+
+fn toggle_autofire():
+    autofire = not autofire
+
+fn enter_fullscreen():
+    std::web::fullscreen(true)
+
+fn on_dispose():
+    std::audio::stop()
+    std::three::clear()
+
+# ── Main 60 FPS Simulation Frame ─────────────────────────────────────────────
+fn on_frame(now_ms: int, elapsed_ms: float, dt: float) -> bool:
+    sim_t += dt
+
+    # Global hotkeys (edge-triggered)
+    kp = std::web::key_down("KeyP")
+    if kp and not prev_p:
+        toggle_pause()
+    prev_p = kp
+
+    kr = std::web::key_down("KeyR")
+    if kr and not prev_r and (mode == 1 or mode == 2 or mode == 3):
+        launch_game()
+    prev_r = kr
+
+    km = std::web::key_down("KeyM")
+    if km and not prev_m:
+        toggle_sound()
+    prev_m = km
+
+    kf = std::web::key_down("KeyF")
+    if kf and not prev_f:
+        toggle_autofire()
+    prev_f = kf
+
+    # Animate ambient sun & title flyby
+    std::three::sample("sun", sim_t, 0.35)
+    if mode != 1:
+        warp_t += dt * 0.65
+        std::three::sample("stars", warp_t, 0.0)
+        if mode == 0:
+            px = std::math::sin(sim_t * 0.9) * 1.4
+            py = std::math::cos(sim_t * 1.3) * 0.45
+            roll = 0.0 - std::math::cos(sim_t * 0.9) * 0.28
+            pitch = std::math::sin(sim_t * 1.3) * 0.1
+            update_ship_meshes()
+            std::three::camera(px * 0.4, 1.3 + py * 0.3, 6.2)
+            std::three::look_at(px * 0.5, py * 0.4, -20.0)
+            std::three::lens(58.0, roll * 0.15)
+        if burst_t < 1.2:
+            burst_t += dt * 2.2
+            std::three::sample("burst", burst_t, std::math::max(0.0, 1.0 - burst_t))
+        return false
+
+    # Snapshot HUD integers to avoid unnecessary DOM patches
+    old_score = score
+    old_combo = combo
+    old_sector = sector
+    old_hull = hull_pct
+    old_boost = boost_pct
+    old_boss_hp = boss_hp
+    old_boss_on = boss_active
+    old_mode = mode
+
+    # 1. Flight Controls (WASD / Arrow Keys + Shift Hyper-Boost + Space Fire)
+    move_x = 0.0
+    move_y = 0.0
+    if std::web::key_down("KeyA") or std::web::key_down("ArrowLeft"):
+        move_x -= 1.0
+    if std::web::key_down("KeyD") or std::web::key_down("ArrowRight"):
+        move_x += 1.0
+    if std::web::key_down("KeyW") or std::web::key_down("ArrowUp"):
+        move_y += 1.0
+    if std::web::key_down("KeyS") or std::web::key_down("ArrowDown"):
+        move_y -= 1.0
+
+    boosting = (std::web::key_down("ShiftLeft") or std::web::key_down("ShiftRight")) and boost > 4.0
+    speed_mult = 1.0 + to_float(sector - 1) * 0.12
+    if boosting:
+        boost = std::math::max(0.0, boost - dt * 34.0)
+        speed_mult *= 1.65
+    else:
+        boost = std::math::min(100.0, boost + dt * 11.0)
+
+    # Smooth acceleration & damping
+    vx += (move_x * 11.5 - vx) * clamp_f(dt * 9.5, 0.0, 1.0)
+    vy += (move_y * 8.8 - vy) * clamp_f(dt * 9.5, 0.0, 1.0)
+    px = clamp_f(px + vx * dt, -6.2, 6.2)
+    py = clamp_f(py + vy * dt, -3.4, 3.6)
+
+    target_roll = clamp_f(0.0 - vx * 0.065, -0.72, 0.72)
+    target_pitch = clamp_f(vy * 0.045, -0.4, 0.4)
+    roll += (target_roll - roll) * clamp_f(dt * 11.0, 0.0, 1.0)
+    pitch += (target_pitch - pitch) * clamp_f(dt * 11.0, 0.0, 1.0)
+
+    if invuln > 0.0:
+        invuln = std::math::max(0.0, invuln - dt)
+    if shake > 0.0:
+        shake = std::math::max(0.0, shake - dt * 1.9)
+    if combo > 1:
+        combo_timer -= dt
+        if combo_timer <= 0.0:
+            combo = 1
+    if status_timer > 0.0:
+        status_timer -= dt
+        if status_timer <= 0.0:
+            status_msg = "SYSTEMS NOMINAL"
+
+    # Passive shield regen
+    if hull > 0.0 and hull < 100.0:
+        hull = std::math::min(100.0, hull + dt * 1.2)
+
+    # Starfield warp speed & shockwave burst animation
+    warp_t += dt * (1.8 * speed_mult)
+    std::three::sample("stars", warp_t, 0.0)
+    if burst_t < 1.2:
+        burst_t += dt * 2.6
+        std::three::sample("burst", burst_t, std::math::max(0.0, 1.0 - burst_t))
+        if burst_t >= 1.2:
+            std::three::position("burst", 0.0, -50.0, 100.0)
+
+    # 2. Weapons (Space or Auto-Fire)
+    if fire_cd > 0.0:
+        fire_cd -= dt
+    if (autofire or std::web::key_down("Space")) and fire_cd <= 0.0:
+        fire_bolt()
+        if boosting:
+            fire_cd = 0.11
+        else:
+            fire_cd = 0.15
+
+    # Update Player Plasma Bolts
+    i = 0
+    while i < 6:
+        if b_on[i]:
+            nz = bz[i] - dt * 78.0
+            bz = set_f(bz, i, nz)
+            if nz < -95.0:
+                b_on = set_b(b_on, i, false)
+                std::three::position(bolt_id(i), 0.0, -50.0, 100.0)
+            else:
+                std::three::position(bolt_id(i), bx[i], by[i], nz)
+        i += 1
+
+    # 3. Update Enemy Interceptors & Bolt Collisions
+    world_speed = 24.0 * speed_mult
+    i = 0
+    while i < 5:
+        if e_on[i]:
+            nez = ez[i] + dt * (world_speed * 1.15)
+            nex = clamp_f(e_base_x[i] + std::math::sin(sim_t * 2.3 + e_phase[i]) * 1.65, -6.0, 6.0)
+            ez = set_f(ez, i, nez)
+            ex = set_f(ex, i, nex)
+            std::three::position(enemy_id(i), nex, ey[i], nez)
+
+            # Check player plasma bolt hit
+            hit = false
+            j = 0
+            while j < 6:
+                if b_on[j] and not hit:
+                    dx = bx[j] - nex
+                    dy = by[j] - ey[i]
+                    dz = bz[j] - nez
+                    if (dx * dx + dy * dy) < 1.35 and std::math::abs(dz) < 2.2:
+                        hit = true
+                        b_on = set_b(b_on, j, false)
+                        std::three::position(bolt_id(j), 0.0, -50.0, 100.0)
+                        trigger_burst(nex, ey[i], nez)
+                        kills += 1
+                        combo = combo + 1
+                        if combo > 8:
+                            combo = 8
+                        combo_timer = 5.5
+                        add_score(100)
+                        shake = std::math::max(shake, 0.18)
+                        sfx(180.0, 0.14, 0.24, pan_for_x(nex))
+                        sfx(520.0 + to_float(combo) * 40.0, 0.09, 0.16, pan_for_x(nex))
+                        spawn_enemy(i, rand_range(-96.0, -72.0))
+                j += 1
+
+            # Check collision with player ship
+            if not hit and std::math::abs(ez[i]) < 1.35:
+                pdx = px - ex[i]
+                pdy = py - ey[i]
+                if (pdx * pdx + pdy * pdy) < 1.45:
+                    trigger_burst(ex[i], ey[i], 0.0)
+                    damage_player(22.0)
+                    spawn_enemy(i, rand_range(-96.0, -72.0))
+
+            # Respawn if passed behind camera
+            if ez[i] > 8.0:
+                spawn_enemy(i, rand_range(-98.0, -74.0))
+        i += 1
+
+    # 4. Update Hyper-Boost Gates
+    i = 0
+    while i < 2:
+        ngz = gz[i] + dt * world_speed
+        gz = set_f(gz, i, ngz)
+        std::three::position(gate_id(i), gx[i], gy[i], ngz)
+        std::three::sample(gate_id(i), sim_t, 0.5)
+        if not g_cleared[i] and std::math::abs(ngz) < 1.3:
+            gdx = px - gx[i]
+            gdy = py - gy[i]
+            if (gdx * gdx + gdy * gdy) < 4.2:
+                g_cleared = set_b(g_cleared, i, true)
+                gates_cleared += 1
+                boost = std::math::min(100.0, boost + 38.0)
+                combo = combo + 1
+                if combo > 8:
+                    combo = 8
+                combo_timer = 6.0
+                add_score(250)
+                set_status("HYPER-GATE BOOSTED")
+                sfx(440.0 + to_float(combo) * 55.0, 0.11, 0.22, -0.25)
+                sfx(660.0 + to_float(combo) * 55.0, 0.16, 0.22, 0.25)
+        if ngz > 9.0:
+            spawn_gate(i, rand_range(-104.0, -82.0))
+        i += 1
+
+    # 5. Update Asteroid Pylons
+    i = 0
+    while i < 4:
+        naz = az[i] + dt * (world_speed * 0.92)
+        az = set_f(az, i, naz)
+        std::three::position(ast_id(i), ax[i], ay[i], naz)
+
+        j = 0
+        while j < 6:
+            if b_on[j]:
+                dx = bx[j] - ax[i]
+                dy = by[j] - ay[i]
+                dz = bz[j] - az[i]
+                if (dx * dx + dy * dy) < 1.65 and std::math::abs(dz) < 2.2:
+                    b_on = set_b(b_on, j, false)
+                    std::three::position(bolt_id(j), 0.0, -50.0, 100.0)
+                    nhp = a_hp[i] - 1
+                    a_hp = set_i(a_hp, i, nhp)
+                    sfx(240.0, 0.06, 0.14, pan_for_x(ax[i]))
+                    if nhp <= 0:
+                        trigger_burst(ax[i], ay[i], az[i])
+                        add_score(60)
+                        sfx(130.0, 0.16, 0.22, pan_for_x(ax[i]))
+                        spawn_ast(i, rand_range(-105.0, -80.0))
+            j += 1
+
+        if std::math::abs(az[i]) < 1.45:
+            pdx = px - ax[i]
+            pdy = py - ay[i]
+            if (pdx * pdx + pdy * pdy) < 1.8:
+                trigger_burst(ax[i], ay[i], 0.0)
+                damage_player(26.0)
+                spawn_ast(i, rand_range(-105.0, -80.0))
+
+        if az[i] > 9.0:
+            spawn_ast(i, rand_range(-105.0, -80.0))
+        i += 1
+
+    # 6. Dreadnought Boss Spawning & Combat
+    if not boss_active and score >= next_boss_score:
+        spawn_boss()
+
+    if boss_active:
+        boss_phase += dt
+        if boss_z < -26.0:
+            boss_z += dt * 16.0
+        boss_x = std::math::sin(boss_phase * 1.15) * 4.4
+        boss_y = 0.5 + std::math::cos(boss_phase * 0.85) * 1.4
+        std::three::position("boss", boss_x, boss_y, boss_z)
+        std::three::sample("boss", sim_t, 0.65)
+
+        # Boss fires plasma orbs toward player
+        boss_fire_cd -= dt
+        if boss_fire_cd <= 0.0:
+            boss_fire_cd = std::math::max(0.75, 1.55 - to_float(sector) * 0.08)
+            k = 0
+            fired_orb = false
+            while k < 2:
+                if not eb_on[k] and not fired_orb:
+                    eb_on = set_b(eb_on, k, true)
+                    ebx = set_f(ebx, k, boss_x)
+                    eby = set_f(eby, k, boss_y)
+                    ebz = set_f(ebz, k, boss_z + 2.0)
+                    eb_vx = set_f(eb_vx, k, (px - boss_x) * 0.85)
+                    eb_vy = set_f(eb_vy, k, (py - boss_y) * 0.85)
+                    fired_orb = true
+                    sfx(210.0, 0.14, 0.2, pan_for_x(boss_x))
+                k += 1
+
+        # Player bolts hit Boss
+        j = 0
+        while j < 6:
+            if b_on[j] and boss_active:
+                dx = bx[j] - boss_x
+                dy = by[j] - boss_y
+                dz = bz[j] - boss_z
+                if (dx * dx + dy * dy) < 6.8 and std::math::abs(dz) < 3.6:
+                    b_on = set_b(b_on, j, false)
+                    std::three::position(bolt_id(j), 0.0, -50.0, 100.0)
+                    boss_hp -= 1
+                    sfx(310.0, 0.07, 0.18, pan_for_x(boss_x))
+                    if boss_hp <= 0:
+                        boss_active = false
+                        next_boss_score = score + 2200
+                        trigger_burst(boss_x, boss_y, boss_z)
+                        std::three::position("boss", 0.0, -60.0, 100.0)
+                        hull = std::math::min(100.0, hull + 35.0)
+                        boost = 100.0
+                        add_score(1000)
+                        shake = 0.85
+                        set_status("DREADNOUGHT DESTROYED +1000")
+                        sfx(110.0, 0.35, 0.32, 0.0)
+                        sfx(523.25, 0.18, 0.24, -0.4)
+                        sfx(783.99, 0.26, 0.24, 0.4)
+            j += 1
+
+    # Update Boss Plasma Orbs
+    k = 0
+    while k < 2:
+        if eb_on[k]:
+            nebz = ebz[k] + dt * 30.0
+            nebx = ebx[k] + eb_vx[k] * dt
+            neby = eby[k] + eb_vy[k] * dt
+            ebz = set_f(ebz, k, nebz)
+            ebx = set_f(ebx, k, nebx)
+            eby = set_f(eby, k, neby)
+            std::three::position(ebolt_id(k), nebx, neby, nebz)
+            if std::math::abs(nebz) < 1.3:
+                dx = px - nebx
+                dy = py - neby
+                if (dx * dx + dy * dy) < 1.35:
+                    eb_on = set_b(eb_on, k, false)
+                    std::three::position(ebolt_id(k), 0.0, -50.0, 100.0)
+                    damage_player(20.0)
+            if nebz > 8.0:
+                eb_on = set_b(eb_on, k, false)
+                std::three::position(ebolt_id(k), 0.0, -50.0, 100.0)
+        k += 1
+
+    # 7. Update Ship & Dynamic Chase Camera
+    if mode == 1:
+        update_ship_meshes()
+        target_fov = 58.0
+        if boosting:
+            target_fov = 74.0
+        fov += (target_fov - fov) * clamp_f(dt * 7.5, 0.0, 1.0)
+        cam_x += (px * 0.42 - cam_x) * clamp_f(dt * 6.5, 0.0, 1.0)
+        cam_y += (1.25 + py * 0.36 - cam_y) * clamp_f(dt * 6.5, 0.0, 1.0)
+        sh_x = std::math::sin(sim_t * 54.0) * shake * 0.38
+        sh_y = std::math::cos(sim_t * 67.0) * shake * 0.32
+        std::three::camera(cam_x + sh_x, cam_y + sh_y, 6.2)
+        std::three::look_at(px * 0.55, py * 0.45, -24.0)
+        std::three::lens(fov, roll * 0.14)
+
+    # Convert float meters to integer HUD percentages
+    hull_pct = 0
+    th = hull
+    while th >= 1.0:
+        hull_pct += 1
+        th -= 1.0
+    boost_pct = 0
+    tb = boost
+    while tb >= 1.0:
+        boost_pct += 1
+        tb -= 1.0
+
+    # Only patch DOM when visible telemetry actually changes
+    changed = (score != old_score) or (combo != old_combo) or (sector != old_sector) or (hull_pct != old_hull) or (boost_pct != old_boost) or (boss_hp != old_boss_hp) or (boss_active != old_boss_on) or (mode != old_mode)
+    return changed
+
+# ── Reactive HUD & Overlays ──────────────────────────────────────────────────
+view app():
+    div(class="crosshair"):
+        text("")
+    div(class="hud-root"):
+        div(class="top-bar"):
+            div(class="panel telemetry"):
+                div(class="stat"):
+                    span(class="label"):
+                        text("SCORE")
+                    span(class="value"):
+                        text(score)
+                div(class="stat"):
+                    span(class="label"):
+                        text("COMBO")
+                    span(class="value combo-val"):
+                        text(combo)
+                div(class="stat"):
+                    span(class="label"):
+                        text("SECTOR")
+                    span(class="value"):
+                        text(sector)
+                div(class="stat"):
+                    span(class="label"):
+                        text("BEST")
+                    span(class="value"):
+                        text(best_score)
+            div(class="center-banner"):
+                if boss_active:
+                    div(class="boss-bar"):
+                        div(class="boss-title"):
+                            text("DREADNOUGHT CORE INTEGRITY")
+                        div(class="boss-hp"):
+                            text(boss_hp)
+                div(class="status-pill"):
+                    text(status_msg)
+            div(class="controls-row"):
+                button(on_click=toggle_autofire):
+                    if autofire:
+                        text("AUTO-FIRE: ON")
+                    else:
+                        text("AUTO-FIRE: OFF")
+                button(on_click=toggle_sound):
+                    if sound:
+                        text("AUDIO: ON")
+                    else:
+                        text("MUTED")
+                button(on_click=toggle_pause):
+                    if mode == 2:
+                        text("RESUME")
+                    else:
+                        text("PAUSE")
+                button(on_click=enter_fullscreen):
+                    text("FULLSCREEN")
+        div(class="bottom-bar"):
+            div(class="panel meters"):
+                div(class="stat"):
+                    span(class="label"):
+                        text("HULL %")
+                    if hull_pct > 35:
+                        span(class="meter-val-hull"):
+                            text(hull_pct)
+                    else:
+                        span(class="meter-val-warn"):
+                            text(hull_pct)
+                div(class="stat"):
+                    span(class="label"):
+                        text("HYPER-BOOST %")
+                    span(class="meter-val-boost"):
+                        text(boost_pct)
+            div(class="panel hint"):
+                text("WASD / ARROWS: FLY  ·  SPACE: FIRE  ·  SHIFT: BOOST  ·  P: PAUSE  ·  R: RESTART")
+
+    if mode == 0:
+        div(class="overlay"):
+            div(class="card"):
+                p(class="eyebrow"):
+                    text("100% DYRO  ·  WEBGL 2 + GPU SHADERS + WEB AUDIO")
+                h1:
+                    text("AETHER VANGUARD")
+                p(class="sub"):
+                    text("Pilot your interceptor through deep-space hyper-gates, shatter crimson drones, and defeat the Dreadnought Core.")
+                div(class="keys-grid"):
+                    span(class="key-chip"):
+                        text("WASD / ARROWS: STEER")
+                    span(class="key-chip"):
+                        text("SPACE: PLASMA CANNONS")
+                    span(class="key-chip"):
+                        text("SHIFT: HYPER-BOOST")
+                    span(class="key-chip"):
+                        text("F: AUTO-FIRE")
+                    span(class="key-chip"):
+                        text("M: MUTE")
+                if not gpu:
+                    p(class="sub"):
+                        text("WebGL 2 is unavailable. Enable hardware acceleration in your browser.")
+                button(class="cta", on_click=launch_game):
+                    text("LAUNCH MISSION")
+
+    if mode == 2:
+        div(class="overlay"):
+            div(class="card"):
+                p(class="eyebrow"):
+                    text("FLIGHT TELEMETRY HELD")
+                h1:
+                    text("PAUSED")
+                p(class="sub"):
+                    text("Press P or click Resume to re-enter combat.")
+                button(class="cta", on_click=toggle_pause):
+                    text("RESUME FLIGHT")
+
+    if mode == 3:
+        div(class="overlay"):
+            div(class="card"):
+                p(class="eyebrow"):
+                    text("MISSION DEBRIEF")
+                h1:
+                    text("SIGNAL LOST")
+                div(class="debrief-grid"):
+                    div(class="stat"):
+                        span(class="label"):
+                            text("FINAL SCORE")
+                        span(class="value"):
+                            text(score)
+                    div(class="stat"):
+                        span(class="label"):
+                            text("BEST SCORE")
+                        span(class="value combo-val"):
+                            text(best_score)
+                    div(class="stat"):
+                        span(class="label"):
+                            text("KILLS")
+                        span(class="value"):
+                            text(kills)
+                    div(class="stat"):
+                        span(class="label"):
+                            text("GATES")
+                        span(class="value"):
+                            text(gates_cleared)
+                    div(class="stat"):
+                        span(class="label"):
+                            text("SECTOR")
+                        span(class="value"):
+                            text(sector)
+                button(class="cta", on_click=launch_game):
+                    text("FLY AGAIN")

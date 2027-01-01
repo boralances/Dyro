@@ -145,7 +145,7 @@ impl Loader {
         let mut deps: HashMap<String, ir::Module> = HashMap::new();
 
         for imp in &ast_mod.imports {
-            if (imp.path.len() == 2 && imp.path[0] == "std")
+            if imp.standard_module().is_some()
                 || (imp.path.len() == 1 && imp.path[0] == "game")
             {
                 continue;

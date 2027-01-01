@@ -1,0 +1,85 @@
+import std::three
+import std::time
+
+state seconds = -1
+state offset = 0
+state paused = false
+state shown = true
+state width = 0
+
+style:
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; font: 16px system-ui; background: radial-gradient(ellipse at 50% 30%, #263a64, #10152b 50%, #090d19); color: #fafaff; text-align: center; }
+    main { padding: 0 12px 40px; }
+    h1 { font: 700 13px system-ui; color: #7af4dd; letter-spacing: 4px; text-transform: uppercase; }
+    .time { display: flex; align-items: baseline; justify-content: center; gap: 12px; font-size: clamp(32px,7vw,76px); font-weight: 600; font-variant-numeric: tabular-nums; margin: 12px 0 20px; }
+    span { min-width: 1.3em; }
+    button { border: 1px solid #5c6d91; border-radius: 28px; padding: 12px 20px; margin: 5px; color: white; font-weight: 600; background: #25304c; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #75ffdb; outline-offset: 3px; }
+    .primary { background: #75ffdb; color: #081a25; }
+    p { color: #a1b4d8; }
+
+fn on_start():
+    std::three::mesh("dial", "crystal", "#68e9d7", 1.0)
+
+fn on_frame(local_ms: int) -> bool:
+    if paused:
+        return false
+    next = ((local_ms / 1000) + offset) % 86400
+    if next == seconds:
+        return false
+    seconds = next
+    if seconds % 2 == 0:
+        std::three::rotation("dial", 0.4, 0.2, 0.3)
+    else:
+        std::three::rotation("dial", 0.5, 0.6, 0.2)
+    return true
+
+fn on_resize(w: int, h: int):
+    width = w
+
+fn on_visibility(visible: bool):
+    shown = visible
+
+fn on_dispose():
+    std::three::clear()
+
+fn jump():
+    offset += 60
+    seconds = (seconds + 60) % 86400
+
+fn live():
+    offset = 0
+    paused = false
+
+fn freeze():
+    paused = not paused
+
+view app():
+    main:
+        if offset == 0:
+            h1:
+                text("Local time")
+        else:
+            h1:
+                text("Preview")
+        div(class="time"):
+            span:
+                text(seconds / 3600)
+            text(":")
+            span:
+                text((seconds / 60) % 60)
+            text(":")
+            span:
+                text(seconds % 60)
+        button(class="primary", on_click=jump):
+            text("+1 minute")
+        button(on_click=freeze):
+            if paused:
+                text("Resume")
+            else:
+                text("Pause")
+        button(on_click=live):
+            text("Live")
+        p:
+            text("Clock probe / Dyro")

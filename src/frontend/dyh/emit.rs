@@ -96,6 +96,36 @@ pub fn emit_dyh(module: &Module) -> String {
         has_prev = true;
     }
 
+    if !module.extern_js_fns.is_empty() {
+        if has_prev {
+            out.push('\n');
+        }
+        for ejf in &module.extern_js_fns {
+            out.push_str(&format!(
+                "extern js from {} fn {}(",
+                escape_str(&ejf.module),
+                ejf.name
+            ));
+            for (i, p) in ejf.params.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                match p.mode {
+                    PassMode::MutRef => out.push_str("mut "),
+                    PassMode::Own => out.push_str("own "),
+                    PassMode::Ref => {}
+                }
+                out.push_str(&format!("{}: {}", p.name, p.ty.format_dyh()));
+            }
+            out.push(')');
+            if ejf.ret_type != Type::Void {
+                out.push_str(&format!(" -> {}", ejf.ret_type.format_dyh()));
+            }
+            out.push('\n');
+        }
+        has_prev = true;
+    }
+
     if !module.states.is_empty() {
         if has_prev {
             out.push('\n');
@@ -159,7 +189,19 @@ pub fn emit_dyh(module: &Module) -> String {
 }
 
 fn emit_view(v: &ViewDecl, out: &mut String) {
-    out.push_str(&format!("view {}():\n", v.name));
+    out.push_str(&format!("view {}(", v.name));
+    for (i, p) in v.params.iter().enumerate() {
+        if i > 0 {
+            out.push_str(", ");
+        }
+        match p.mode {
+            PassMode::MutRef => out.push_str("mut "),
+            PassMode::Own if !p.ty.is_copy() => out.push_str("own "),
+            _ => {}
+        }
+        out.push_str(&format!("{}: {}", p.name, p.ty.format_dyh()));
+    }
+    out.push_str("):\n");
     for node in &v.body {
         emit_ui_node(node, 1, out);
     }
@@ -242,6 +284,34 @@ fn emit_ui_node(node: &UiNode, level: usize, out: &mut String) {
                     emit_ui_node(c, level + 1, out);
                 }
             }
+        }
+        UiNode::ComponentCall { name, args, children } => {
+            indent(level, out);
+            let direct = name.starts_with("ui_")
+                || name.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+            if direct {
+                out.push_str(&format!("{}(", name));
+            } else {
+                out.push_str(&format!("render {}(", name));
+            }
+            for (i, a) in args.iter().enumerate() {
+                if i > 0 {
+                    out.push_str(", ");
+                }
+                emit_expr(&a.expr, 0, out);
+            }
+            if children.is_empty() {
+                out.push_str(")\n");
+            } else {
+                out.push_str("):\n");
+                for c in children {
+                    emit_ui_node(c, level + 1, out);
+                }
+            }
+        }
+        UiNode::Slot => {
+            indent(level, out);
+            out.push_str("slot()\n");
         }
     }
 }

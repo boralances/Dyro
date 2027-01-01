@@ -1,5 +1,7 @@
 # CLI and project reference
 
+Use `dyro new demo --template orbit` for a WebAssembly app or `dyro new logic --template unreal` for a Win64 Blueprint plugin. See [build and installation instructions](media.md) for both targets.
+
 Use `dyro --help` for the command list. File commands use the extension to select the view. Commands with an optional source can use a project entry when the manifest is available.
 
 ## Project layout
@@ -59,3 +61,7 @@ Use `dyro test arithmetic.dyh --json`. A test failure should be investigated bef
 ## Build selection
 
 A standalone native source can compile directly with rustc. A project with Cargo dependencies, multiple modules or a game can require Cargo and cached or downloadable crates. For a failed build, check the source first, then inspect generated Rust and the build tool's stderr. Keep generated artifacts out of version control.
+
+## HTML export
+
+Run dyro build app.dyh --target html -o app.html to create a [standalone browser app](targets.md#standalone-html). Both source views work.

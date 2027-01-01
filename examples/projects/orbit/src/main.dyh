@@ -1,0 +1,106 @@
+import std::three
+import std::audio
+
+state active = false
+state moving = false
+state muted = false
+state lines = false
+state label = "Knot"
+
+style:
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(ellipse at 50% 31%, #223255, #0c1222 55%, #080e1a); color: #f3f7ff; font: 16px system-ui, sans-serif; }
+    #dyro-stage { cursor: grab; }
+    #dyro-stage:active { cursor: grabbing; }
+    main { max-width: 850px; margin: auto; text-align: center; padding: 0 20px 28px; }
+    h1 { font-size: clamp(32px,5vw,60px); margin: 0; letter-spacing: -0.055em; }
+    p { color: #b6c5e2; line-height: 1.6; }
+    button { background: #1d2943; border: 1px solid #425574; color: #edf5ff; border-radius: 30px; font: 600 15px system-ui; padding: 12px 21px; margin: 5px; cursor: pointer; }
+    button:hover, button:focus-visible { border-color: #6ef3dc; background: #253a50; }
+    .start { position: absolute; inset: 0; display: grid; place-content: center; background: radial-gradient(circle at 50% 35%, #27355e, #0c1222 55%); }
+    .accent { background: #6ef3dc; border-color: #6ef3dc; color: #102337; }
+    .accent:hover, .accent:focus-visible { background: #a9fff2; }
+    .tag { font-size: 12px; font-weight: 700; letter-spacing: 0.22em; color: #6ef3dc; text-transform: uppercase; }
+
+fn shape(kind: str, tint: str):
+    std::three::mesh("core", kind, tint, 1.0)
+    std::three::rotation("core", 0.35, 0.4, 0.2)
+    std::three::spin("core", 0.16, 0.45, 0.1)
+    std::three::wireframe("core", lines)
+
+fn knot():
+    shape("knot", "#64f4d1")
+    label = "Knot"
+    std::audio::tone(420.0, 0.09, 0.18, -0.45)
+
+fn crystal():
+    shape("crystal", "#ff9565")
+    label = "Crystal"
+    std::audio::tone(280.0, 0.12, 0.2, 0.0)
+
+fn ring():
+    shape("torus", "#b69bff")
+    label = "Ring"
+    std::audio::tone(560.0, 0.08, 0.15, 0.45)
+
+fn begin():
+    active = true
+    std::audio::volume(0.6)
+    std::three::camera(0.0, 0.0, 5.4)
+    std::three::pause(true)
+    knot()
+
+fn toggle_motion():
+    moving = not moving
+    std::three::pause(not moving)
+
+fn toggle_audio():
+    muted = not muted
+    std::audio::mute(muted)
+
+fn toggle_lines():
+    lines = not lines
+    std::three::wireframe("core", lines)
+
+view app():
+    main:
+        if active:
+            p(class="tag"):
+                text("Orbit   /   Dyro")
+            h1:
+                text(label)
+            p:
+                text("Drag to rotate · Scroll to zoom · Double-click to reset")
+            div:
+                button(on_click=knot):
+                    text("Knot")
+                button(on_click=crystal):
+                    text("Crystal")
+                button(on_click=ring):
+                    text("Ring")
+            div:
+                button(on_click=toggle_motion):
+                    if moving:
+                        text("Pause")
+                    else:
+                        text("Spin")
+                button(on_click=toggle_lines):
+                    if lines:
+                        text("Solid")
+                    else:
+                        text("Wireframe")
+                button(on_click=toggle_audio):
+                    if muted:
+                        text("Unmute")
+                    else:
+                        text("Mute")
+        else:
+            section(class="start"):
+                p(class="tag"):
+                    text("Dyro   /   Spatial studies")
+                h1:
+                    text("Orbit")
+                p:
+                    text("Explore three forms with touch, motion and sound.")
+                button(class="accent", on_click=begin):
+                    text("Start with sound")

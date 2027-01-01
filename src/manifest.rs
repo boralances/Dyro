@@ -7,6 +7,30 @@ use crate::ir::ExternCrateDecl;
 pub struct Manifest {
     pub package: PackageConfig,
     pub dependencies: Vec<CrateDep>,
+    pub web: WebConfig,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WebConfig {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub lang: Option<String>,
+    pub og_image: Option<String>,
+    pub canonical: Option<String>,
+    pub stylesheets: Vec<String>,
+    pub scripts: Vec<String>,
+}
+
+impl WebConfig {
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.description.is_none()
+            && self.lang.is_none()
+            && self.og_image.is_none()
+            && self.canonical.is_none()
+            && self.stylesheets.is_empty()
+            && self.scripts.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +58,7 @@ impl Manifest {
                 target: target.into(),
             },
             dependencies: Vec::new(),
+            web: WebConfig::default(),
         }
     }
 
@@ -101,6 +126,32 @@ impl Manifest {
                 ));
             }
         }
+        if !self.web.is_empty() {
+            out.push_str("\n[web]\n");
+            if let Some(t) = &self.web.title {
+                out.push_str(&format!("title = {:?}\n", t));
+            }
+            if let Some(d) = &self.web.description {
+                out.push_str(&format!("description = {:?}\n", d));
+            }
+            if let Some(l) = &self.web.lang {
+                out.push_str(&format!("lang = {:?}\n", l));
+            }
+            if let Some(og) = &self.web.og_image {
+                out.push_str(&format!("og_image = {:?}\n", og));
+            }
+            if let Some(c) = &self.web.canonical {
+                out.push_str(&format!("canonical = {:?}\n", c));
+            }
+            if !self.web.stylesheets.is_empty() {
+                let ss: Vec<String> = self.web.stylesheets.iter().map(|s| format!("{:?}", s)).collect();
+                out.push_str(&format!("stylesheets = [{}]\n", ss.join(", ")));
+            }
+            if !self.web.scripts.is_empty() {
+                let sc: Vec<String> = self.web.scripts.iter().map(|s| format!("{:?}", s)).collect();
+                out.push_str(&format!("scripts = [{}]\n", sc.join(", ")));
+            }
+        }
         out
     }
 
@@ -111,6 +162,7 @@ impl Manifest {
         let mut entry = "src/main.dyh".to_string();
         let mut target = "native".to_string();
         let mut dependencies = Vec::new();
+        let mut web = WebConfig::default();
 
         for (idx, raw_line) in src.lines().enumerate() {
             let line_no = idx + 1;
@@ -208,6 +260,45 @@ impl Manifest {
                         ));
                     }
                 }
+                "web" => {
+                    if key == "stylesheets" || key == "scripts" {
+                        if !(val.starts_with('[') && val.ends_with(']')) {
+                            return Err(format!(
+                                "dyro.toml:{}: expected array for `{}`",
+                                line_no, key
+                            ));
+                        }
+                        let arr = val[1..val.len() - 1].trim();
+                        let mut items = Vec::new();
+                        for item in split_top_level(arr, ',') {
+                            let item = item.trim();
+                            if item.is_empty() {
+                                continue;
+                            }
+                            let s = parse_quoted(item).ok_or_else(|| {
+                                format!("dyro.toml:{}: invalid string `{}` in `{}`", line_no, item, key)
+                            })?;
+                            items.push(s);
+                        }
+                        if key == "stylesheets" {
+                            web.stylesheets = items;
+                        } else {
+                            web.scripts = items;
+                        }
+                    } else {
+                        let s = parse_quoted(val).ok_or_else(|| {
+                            format!("dyro.toml:{}: expected string value for `{}`", line_no, key)
+                        })?;
+                        match key {
+                            "title" => web.title = Some(s),
+                            "description" => web.description = Some(s),
+                            "lang" => web.lang = Some(s),
+                            "og_image" => web.og_image = Some(s),
+                            "canonical" => web.canonical = Some(s),
+                            _ => {}
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -224,6 +315,7 @@ impl Manifest {
                 target,
             },
             dependencies,
+            web,
         })
     }
 }
