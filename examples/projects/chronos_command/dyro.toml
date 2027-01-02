@@ -1,0 +1,10 @@
+[package]
+name = "chronos_command"
+version = "1.0.0"
+entry = "src/frontend.dyh"
+target = "html"
+
+[web]
+title = "CHRONOS — Dyro Frontier 3D Orbital Command"
+description = "Full-stack 3D WebGL 2 + GPU shaders + 60k particles + Web Audio + slotted components + native SVG charts + persistent SQL & HMAC Auth — written 100% in Dyro."
+lang = "en"

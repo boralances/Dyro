@@ -1,0 +1,57 @@
+use std::http;
+use std::sql;
+use std::auth;
+use std::json;
+
+fn handle_request(method: own str, path: own str, body: own str, auth_hdr: own str) -> str !io {
+  let secret: str = "chronos_orbital_key_v1";
+  if (((path == "/api/login") && (method == "POST"))) {
+    let tok: str = std::auth::sign_token(ref "CMD: BORA", ref secret);
+    return std::http::json_ok(ref ["{\"token\":\"", tok, "\",\"commander\":\"CMD: BORA\"}"].join(ref ""));
+  }
+  if (((path == "/api/missions") && (method == "GET"))) {
+    match (ref std::sql::query_json(ref "SELECT name, altitude, status FROM missions ORDER BY name ASC")) {
+      Ok(j: ref str) => {
+        return std::http::json_ok(ref j);
+      }
+      Err(e: ref str) => {
+        return std::http::json_err(own 500, ref e);
+      }
+    }
+  }
+  if (((path == "/api/missions") && (method == "POST"))) {
+    match (own std::json::get_str(ref body, ref "name")) {
+      Some(mname: own str) => {
+        let event_name: str = mname.trim();
+        if ((event_name.len() == 0)) {
+          return std::http::json_err(own 400, ref "empty mission name");
+        }
+        match (ref std::sql::exec_params(ref "INSERT INTO missions (name, altitude, status) VALUES (?, ?, ?)", ref [mname, "420km", "ORBITAL"])) {
+          Ok(_rows: ref int) => {
+            std::http::sse_push(ref "missions", ref event_name);
+            return std::http::json_ok(ref "{\"ok\":true}");
+          }
+          Err(_error: ref str) => {
+            return std::http::json_err(own 500, ref "mission write failed");
+          }
+        }
+      }
+      None => {
+        return std::http::json_err(own 400, ref "missing mission name");
+      }
+    }
+  }
+  return std::http::json_err(own 404, ref "not found");
+}
+
+fn main() -> void !io {
+  let _o: Result<void, str> = std::sql::open(ref "chronos.sql");
+  let _m1: Result<bool, str> = std::sql::migrate(own 1, ref "CREATE TABLE missions (name, altitude, status)");
+  let _idx: Result<int, str> = std::sql::exec(ref "CREATE INDEX idx_status ON missions(status)");
+  if ((std::sql::count(ref "missions") == 0)) {
+    let _s1: Result<int, str> = std::sql::exec(ref "INSERT INTO missions (name, altitude, status) VALUES ('HELIOS-1 SENSOR', '408km', 'ACTIVE')");
+    let _s2: Result<int, str> = std::sql::exec(ref "INSERT INTO missions (name, altitude, status) VALUES ('VANGUARD-4 RELAY', '512km', 'ACTIVE')");
+    let _s3: Result<int, str> = std::sql::exec(ref "INSERT INTO missions (name, altitude, status) VALUES ('AETHER-7 DEEP', '640km', 'SYNCED')");
+  }
+  let _srv: Result<void, str> = std::http::serve(own 8795, ref "dist", own |m: own str, p: own str, b: own str, a: own str| -> str !io { return handle_request(own m, own p, own b, own a); });
+}

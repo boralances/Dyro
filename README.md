@@ -4,6 +4,14 @@
 
 **Dyro** is an experimental programming language for developers and coding agents. Write concise, indentation-based code in **Human View** (`.dyh`) or specify types, ownership and effects in **AI View** (`.dya`). Both compile through the same typed representation to Rust for native and WebAssembly builds.
 
+## Tide / Interactive light study
+
+[![Tide showing a glowing planet above its reflection, with controls for water, bloom and particles](docs/assets/tide.png)](examples/projects/tide/README.md)
+
+Switch between three lighting presets, orbit the planet and freeze 4,096 fireflies. Tide builds into one offline HTML file. Its shader functions, simulation and controls are written in Dyro.
+
+[Build the showcase](examples/projects/tide/README.md) | [Human source](examples/projects/tide/src/main.dyh) | [AI source](examples/projects/tide/views/main.dya) | [VS Code workflow](editors/vscode/README.md)
+
 ## See what the compiler infers
 
 Try [Nova](docs/gpu.md) for Dyro shaders, GPU particles and audio scheduling. Explore [Orbit and the Unreal gameplay example](docs/media.md) to explore Three.js, Web Audio and native Blueprint functions.

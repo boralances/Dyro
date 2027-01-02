@@ -195,10 +195,27 @@ pub fn capabilities(success: bool, probed: bool) -> String {
         .map(|b| format!("{:?}", b.path()))
         .collect::<Vec<_>>()
         .join(",");
+    // All names, modes and types here are compiler-defined identifiers.
+    let signatures = bindings()
+        .iter()
+        .map(|b| {
+            let args = b
+                .params
+                .iter()
+                .map(|(name, mode, ty)| {
+                    format!(r#"[{:?},{:?},{:?}]"#, name, mode.as_str(), ty.format_dya())
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            format!(r#"[{:?},[{}],{:?}]"#, b.path(), args, b.result.format_dya())
+        })
+        .collect::<Vec<_>>()
+        .join(",");
     format!(
-        r#"{{"version":"{}","browser_abi":2,"targets":["native","wasm","html","static","unreal"],"media":[{}],"cargo":{},"wasm_bindgen":{},"wasm_target":{},"html_build":{},"browser_device":null}}"#,
+        r#"{{"version":"{}","browser_abi":2,"targets":["native","wasm","html","static","unreal"],"media":[{}],"media_signatures":[{}],"cargo":{},"wasm_bindgen":{},"wasm_target":{},"html_build":{},"browser_device":null}}"#,
         env!("CARGO_PKG_VERSION"),
         names,
+        signatures,
         installed("cargo"),
         installed("wasm-bindgen"),
         wasm,

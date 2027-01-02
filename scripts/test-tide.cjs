@@ -37,18 +37,33 @@ const url=input.startsWith('http:')?input:require('node:url').pathToFileURL(inpu
      }
    },fallback);
    await page.goto(url,{timeout:60000});
-   await page.waitForSelector('button');
+   await page.waitForFunction(()=>window.stats.points>=2 && globalThis.dyroMedia?.dyro_three_texture_ready('stone'));
    const api=await page.evaluate(()=>[dyroMedia.dyro_three_simulation_supported(),dyroMedia.dyro_three_texture_ready('stone'),stats.points]);
    console.log('fallback, float targets, texture, particle draws',fallback,...api);
    assert.deepEqual(api.slice(0,2),[!fallback,true]);
    assert(api[2]>=2);
    const click=async name=>{await page.getByRole('button',{name,exact:true}).click();await settle()};
    const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
-   const canvas=()=>page.locator('canvas').screenshot();
+   const canvas=()=>page.locator('canvas').screenshot({style:'main { visibility:hidden!important }'});
    await settle();
    if(!fallback){
      await page.screenshot({path:'target/tide.png'});
      const initial=await canvas();
+     await click('Glacier');
+     const glacier=await canvas();
+     assert(!initial.equals(glacier));
+     await click('Nebula');
+     const violet=await canvas();
+     assert(!initial.equals(violet)&&!glacier.equals(violet));
+     await click('Solstice');
+     assert(initial.equals(await canvas()),'preset did not restore original scene');
+     await page.setViewportSize({width:390,height:844});
+     await settle();
+     await click('Nebula');
+     await page.screenshot({path:'target/tide-mobile.png'});
+     await click('Solstice');
+     await page.setViewportSize({width:1024,height:680});
+     await settle();
      await click('Water on');
      const dry=await canvas();
      assert(!initial.equals(dry),'water did not affect the framebuffer');

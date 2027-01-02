@@ -2,6 +2,16 @@
 
 Edit a Dyro program on the left and follow the other representation on the right. The Windows x64 VSIX bundles a local compiler. Opening a trusted folder and a saved `.dyh` or `.dya` file starts `dyro lsp`. No AI account or API key is required.
 
+## Web projects
+
+Open a trusted project folder and its entry file. Build reads the nearest `dyro.toml` for the target and page metadata. Check validates the entry against that target. Run previews HTML and WASM entries as a standalone development page.
+
+- Press **Ctrl+Alt+P** (**Cmd+Alt+P** on macOS) to build and open the current program in your browser. Re-run after edits. **Ctrl+Shift+D** toggles Dyro DevTools in the page.
+- Choose **Dyro: Export HTML** for a standalone build without developer tools.
+- Type `std::three::`, `std::audio::` or `std::web::` for compiler-provided calls. Tab through arguments. AI View inserts ownership modes. Add the module import in your source.
+
+Local HTML builds need Cargo, the wasm32-unknown-unknown target and matching wasm-bindgen CLI. If a custom compiler lacks media_signatures, switch to the bundled compiler and reload the window.
+
 ## Try it in a minute
 
 1. Open `examples/sum_even.dyh` in the Dyro repository.

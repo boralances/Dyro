@@ -1,3 +1,6 @@
+import { createHash } from "crypto";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import * as path from "path";
 import * as fs from "fs";
 import * as vscode from "vscode";
@@ -78,6 +81,30 @@ class Previews implements vscode.TextDocumentContentProvider, vscode.Disposable 
   }
 }
 
+const execute = promisify(execFile);
+type Signature = [string, [string, string, string][], string];
+
+function resolveEntry(doc: vscode.TextDocument) {
+  const file = doc.uri.fsPath;
+  const root = vscode.workspace.getWorkspaceFolder(doc.uri)?.uri.fsPath;
+  let cwd = path.dirname(file);
+  while (root && !path.relative(root, cwd).startsWith("..")) {
+    const manifest = path.join(cwd, "dyro.toml");
+    if (fs.existsSync(manifest)) {
+      const pkg = fs.readFileSync(manifest, "utf8").split(/^\s*\[package\].*$/m)[1]?.split(/^\s*\[/m)[0] || "";
+      const entry = pkg.match(/^\s*entry\s*=\s*["']([^"']+)["']/m)?.[1];
+      if (entry && path.relative(path.resolve(cwd, entry), file) === "") {
+        const target = pkg.match(/^\s*target\s*=\s*["'](\w+)["']/m)?.[1] || "native";
+        return { cwd, inputs: [] as string[], target };
+      }
+      break;
+    }
+    if (cwd === root || path.dirname(cwd) === cwd) break;
+    cwd = path.dirname(cwd);
+  }
+  return { cwd: path.dirname(file), inputs: [file], target: "" };
+}
+
 export function activate(context: vscode.ExtensionContext) {
   const exe = context.asAbsolutePath("bin/dyro.exe");
   const bundled = process.platform === "win32" && fs.existsSync(exe) ? exe : "dyro";
@@ -98,6 +125,37 @@ export function activate(context: vscode.ExtensionContext) {
       uri: doc.uri.toString(), text: doc.getText(),
     });
   }
+
+  let signatures: Promise<Signature[]> | undefined;
+  context.subscriptions.push(vscode.languages.registerCompletionItemProvider(
+    ["dyro-human", "dyro-ai"], {
+      async provideCompletionItems(doc, pos) {
+        const prefix = doc.lineAt(pos.line).text.slice(0, pos.character);
+        const match = prefix.match(/\b(std::(?:three|audio|web)::)(\w*)$/);
+        if (!match) return;
+        signatures ??= execute(binary, ["capabilities", "--json"], { timeout: 10000, windowsHide: true })
+          .then(({ stdout }) => JSON.parse(stdout).media_signatures || [])
+          .catch(() => { signatures = undefined; return []; });
+        const ai = doc.languageId === "dyro-ai";
+        const items: vscode.CompletionItem[] = [];
+        for (const [full, args, result] of await signatures!) {
+          if (!full.startsWith(match[0])) continue;
+          const name = full.slice(match[1].length);
+          const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Function);
+          const mode = (m: string) => ai ? m + " " : "";
+          item.detail = full + "(" + args.map(([n,m,t]) => n + ": " + mode(m) + t).join(", ") + ") -> " + result + " !dom";
+          const call = new vscode.SnippetString().appendText(name + "(");
+          args.forEach(([n,m,t], i) => {
+            call.appendText((i ? ", " : "") + mode(m));
+            call.appendPlaceholder(t === "str" ? '"' + n + '"' : n);
+          });
+          item.insertText = call.appendText(")");
+          items.push(item);
+        }
+        return items;
+      }
+    }, ":"
+  ));
 
   const previews = new Previews(project);
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -143,6 +201,8 @@ export function activate(context: vscode.ExtensionContext) {
       ["$(symbol-keyword) Format Document", "editor.action.formatDocument"],
       ["$(check) Check", "dyro.check"],
       ["$(play) Run", "dyro.run"],
+      ["$(open-preview) Preview in Browser", "dyro.previewWeb"],
+      ["$(export) Export HTML", "dyro.exportHtml"],
       ["$(tools) Build", "dyro.build"],
       ["$(beaker) Test File", "dyro.test"],
     ].map(([label, id]) => ({ label, id }));
@@ -188,11 +248,39 @@ export function activate(context: vscode.ExtensionContext) {
     await vscode.window.showTextDocument(copy);
   });
 
-  for (const action of ["check", "run", "build", "test"]) {
+  async function html(doc: vscode.TextDocument, preview: boolean) {
+    const { cwd, inputs } = resolveEntry(doc);
+    const output = preview
+      ? vscode.Uri.joinPath(context.globalStorageUri, createHash("sha256").update(doc.uri.toString()).digest("hex") + ".html")
+      : await vscode.window.showSaveDialog({
+          defaultUri: vscode.Uri.file(doc.uri.fsPath.slice(0, -4) + ".html"),
+          filters: { "HTML": ["html"] }, saveLabel: "Export HTML"
+        });
+    if (!output) return;
+    if (!/\.html$/i.test(output.fsPath)) throw new Error("Choose an .html file.");
+    if (preview) await vscode.workspace.fs.createDirectory(context.globalStorageUri);
+    const args = ["build", ...inputs, "--target", "html", ...(preview ? ["--dev"] : []), "-o", output.fsPath];
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Building Dyro HTML" },
+      () => execute(binary, args, { cwd, windowsHide: true, maxBuffer: 4194304 }));
+    if (preview) {
+      if (!await vscode.env.openExternal(output)) throw new Error("Could not open " + output.fsPath);
+    } else {
+      void vscode.window.showInformationMessage("Exported " + output.fsPath);
+    }
+  }
+
+  for (const action of ["check", "run", "build", "test", "previewWeb", "exportHtml"]) {
     command(action, async doc => {
       if (doc.isDirty && !(await doc.save())) return;
       const file = doc.uri.fsPath;
-      const execution = new vscode.ProcessExecution(binary, [action, file], { cwd: path.dirname(file) });
+      const { cwd, inputs, target } = resolveEntry(doc);
+      if (action === "previewWeb" || action === "exportHtml" ||
+          (action === "run" && ["html", "wasm"].includes(target))) {
+        return html(doc, action !== "exportHtml");
+      }
+      const args = action === "test" ? [action, file] : [action, ...inputs];
+      if (action === "check" && target) args.push("--target", target);
+      const execution = new vscode.ProcessExecution(binary, args, { cwd });
       const task = new vscode.Task({ type: "dyro", action, file },
         vscode.workspace.getWorkspaceFolder(doc.uri) || vscode.TaskScope.Workspace,
         action + " " + path.basename(file), "Dyro", execution);

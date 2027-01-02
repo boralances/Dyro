@@ -81,4 +81,4 @@ Import std::web. pointer_x() and pointer_y() return normalized viewport coordina
 
 Run `node scripts/test-nova.cjs Nova.html` with playwright-core and Chromium installed. Set PLAYWRIGHT_CORE and CHROME_PATH for non-default locations. The test checks linked WebGL programs, point draw counts, visible changes, pointer and keyboard events, scheduled buffer starts, mute and disposal. It does not measure speaker output.
 
-This is a scalar shader subset. Arbitrary GLSL, scene imports, GPU feedback buffers, water reflections, multi-pass bloom and full conversion of the Midnight Harbour renderer remain separate work.
+For four-channel shaders, reflected water, custom textures, multipass bloom and GPU feedback, follow the [Tide walkthrough](../examples/projects/tide/README.md). The shader subset still excludes arbitrary GLSL and general compute dispatch.

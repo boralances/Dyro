@@ -29,7 +29,7 @@ fn manual_code_blocks_compile_and_project() {
 
 #[test]
 fn readme_examples_represent_one_program() {
-    let doc = include_str!("../README.md");
+    let doc = include_str!("../README.md").replace("\r\n", "\n");
     let extract = |fence: &str| {
         doc.split_once(fence)
             .unwrap()

@@ -1,0 +1,44 @@
+import std::http
+import std::sql
+import std::auth
+import std::json
+
+fn handle_request(own method: str, own path: str, own body: str, own auth_hdr: str) -> str:
+    secret = "chronos_orbital_key_v1"
+    if path == "/api/login" and method == "POST":
+        tok = std::auth::sign_token("CMD: BORA", secret)
+        return std::http::json_ok(["{\"token\":\"", tok, "\",\"commander\":\"CMD: BORA\"}"].join(""))
+    if path == "/api/missions" and method == "GET":
+        match std::sql::query_json("SELECT name, altitude, status FROM missions ORDER BY name ASC"):
+            Ok(j):
+                return std::http::json_ok(j)
+            Err(e):
+                return std::http::json_err(500, e)
+    if path == "/api/missions" and method == "POST":
+        match own std::json::get_str(body, "name"):
+            Some(mname):
+                event_name = mname.trim()
+                if event_name.len() == 0:
+                    return std::http::json_err(400, "empty mission name")
+                match std::sql::exec_params(
+                    "INSERT INTO missions (name, altitude, status) VALUES (?, ?, ?)",
+                    [mname, "420km", "ORBITAL"]
+                ):
+                    Ok(_rows):
+                        std::http::sse_push("missions", event_name)
+                        return std::http::json_ok("{\"ok\":true}")
+                    Err(_error):
+                        return std::http::json_err(500, "mission write failed")
+            None:
+                return std::http::json_err(400, "missing mission name")
+    return std::http::json_err(404, "not found")
+
+fn main():
+    _o = std::sql::open("chronos.sql")
+    _m1 = std::sql::migrate(1, "CREATE TABLE missions (name, altitude, status)")
+    _idx = std::sql::exec("CREATE INDEX idx_status ON missions(status)")
+    if std::sql::count("missions") == 0:
+        _s1 = std::sql::exec("INSERT INTO missions (name, altitude, status) VALUES ('HELIOS-1 SENSOR', '408km', 'ACTIVE')")
+        _s2 = std::sql::exec("INSERT INTO missions (name, altitude, status) VALUES ('VANGUARD-4 RELAY', '512km', 'ACTIVE')")
+        _s3 = std::sql::exec("INSERT INTO missions (name, altitude, status) VALUES ('AETHER-7 DEEP', '640km', 'SYNCED')")
+    _srv = std::http::serve(8795, "dist", |m, p, b, a| handle_request(m, p, b, a))

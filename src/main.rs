@@ -28,8 +28,8 @@ fn usage() {
            dyro studio  [--port <port>] (Launch local dual-pane IDE)\n\
            dyro convert <input.dyh|.dya> [-o <output>]\n\
            dyro capabilities [--json] [--probe]\n\
-           dyro check   [<input.dyh|.dya>] [--target native|wasm|html|unreal] [--json]\n\
-           dyro build   [<input.dyh|.dya>] [--target native|wasm|html|unreal] [-o <output>] [--emit-rs] [--emit-cargo <dir>]\n\
+           dyro check   [<input.dyh|.dya>] [--target native|wasm|html|static|unreal] [--json]\n\
+           dyro build   [<input.dyh|.dya>] [--target native|wasm|html|static|unreal] [-o <output>] [--dev] [--emit-rs] [--emit-cargo <dir>]\n\
            dyro run     [<input.dyh|.dya>] [-- <args>...]\n\
            dyro ir      <input.dyh|.dya>"
     );

@@ -5,3 +5,8 @@ entry = "src/main.dyh"
 target = "html"
 
 [dependencies]
+
+[web]
+title = "Tide / Dyro"
+description = "An interactive study of reflected light, procedural worlds and 4,096 fireflies."
+lang = "en"

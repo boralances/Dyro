@@ -2,7 +2,7 @@
   "name": "dyro-vscode",
   "displayName": "Dyro",
   "description": "Dual-representation programming language (.dyh Human View <-> .dya AI View) with live LSP diagnostics, hover metadata, and instant dual-view projection.",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "publisher": "dyro",
   "engines": {
     "vscode": "^1.85.0"
@@ -107,6 +107,18 @@
         "title": "Dyro: Test File",
         "icon": "$(beaker)",
         "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.previewWeb",
+        "title": "Dyro: Preview in Browser",
+        "icon": "$(open-preview)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.exportHtml",
+        "title": "Dyro: Export HTML",
+        "icon": "$(export)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
       }
     ],
     "keybindings": [
@@ -126,6 +138,12 @@
         "command": "dyro.run",
         "key": "ctrl+alt+r",
         "mac": "cmd+alt+r",
+        "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.previewWeb",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
         "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
       }
     ],
@@ -158,6 +176,16 @@
         },
         {
           "command": "dyro.actions",
+          "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
+          "group": "1_dyro"
+        },
+        {
+          "command": "dyro.previewWeb",
+          "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
+          "group": "1_dyro"
+        },
+        {
+          "command": "dyro.exportHtml",
           "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
           "group": "1_dyro"
         }

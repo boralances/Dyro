@@ -1,0 +1,308 @@
+use std::three;
+use std::audio;
+use std::web;
+use std::math;
+use std::json;
+
+state commander: str = "UNVERIFIED";
+state sound: bool = true;
+state gpu: bool = true;
+state mission_draft: str = "";
+state saving: bool = false;
+state notice: str = "Connect to the local server to save missions.";
+state mission_count: int = 0;
+state latest_mission: str = "No data";
+state sync_pct: float = 86.0;
+state signal_bars: list<float> = [62.0, 74.0, 68.0, 89.0, 94.0, 97.0];
+state signal_labels: list<str> = ["S1", "S2", "S3", "S4", "S5", "S6"];
+state sim_t: float = 0.0;
+state pulse: float = 0.0;
+
+style {
+  "* { box-sizing: border-box; }"
+  "html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow-x: hidden; background: radial-gradient(ellipse at 50% 45%, #0c1d45 0%, #050a18 55%, #02040a 100%); color: #eef7ff; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }"
+  "canvas { position: fixed; inset: 0; width: 100vw!important; height: 100dvh!important; pointer-events: none; z-index: 0; }"
+  ".chrome { position: relative; z-index: 10; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 26px; pointer-events: none; }"
+  ".glass { pointer-events: auto; background: rgba(7, 15, 34, 0.72); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 18px; backdrop-filter: blur(14px); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55); }"
+  "input { outline: none; }"
+}
+
+fn shader_planet(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let swirl: float = (std::math::sin(own ((u * 18.849556) + (t * 0.65))) * 0.48);
+  let bands: float = std::math::sin(own (((v * 28.0) + (swirl * 4.2)) + (t * 0.9)));
+  let aurora: float = (std::math::max(own 0.0, own (std::math::abs(own (v - 0.5)) - 0.28)) * 2.4);
+  let detail: float = (std::math::cos(own (((u * 44.0) - (v * 36.0)) + (t * 1.1))) * 0.1);
+  return ((((0.26 + (bands * 0.22)) + aurora) + detail) + (energy * 0.35));
+}
+
+fn shader_shield(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let wave: float = std::math::sin(own ((u * 31.4159) - (t * 3.8)));
+  let grid: float = std::math::cos(own ((v * 24.0) + (t * 2.2)));
+  return (((0.42 + (wave * 0.24)) + (grid * 0.18)) + (energy * 0.3));
+}
+
+fn shader_ring_x(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let r: float = ((2.6 + (v * 2.8)) + ((energy * v) * 1.4));
+  let a: float = ((u * 6.2831853) + (t * (0.22 + (v * 0.14))));
+  return (r * std::math::cos(own a));
+}
+
+fn shader_ring_y(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  return (((0.14 + (energy * 0.45)) * std::math::sin(own ((u * 25.13274) + (t * 1.4)))) + ((v - 0.5) * 0.35));
+}
+
+fn shader_ring_z(u: ref float, v: ref float, t: ref float, energy: ref float) -> float !pure {
+  let r: float = ((2.6 + (v * 2.8)) + ((energy * v) * 1.4));
+  let a: float = ((u * 6.2831853) + (t * (0.22 + (v * 0.14))));
+  return (r * std::math::sin(own a));
+}
+
+fn on_start() -> void !dom {
+  std::web::title(ref "CHRONOS — Dyro Frontier 3D Orbital Command");
+  gpu = std::three::available();
+  std::three::camera(own 0.0, own 2.2, own 8.8);
+  std::three::look_at(own 0.0, own 0.0, own 0.0);
+  std::three::lens(own 44.0, own 0.0);
+  std::three::mesh(ref "planet", ref "sphere", ref "#0ea5e9", own 1.55);
+  std::three::shade(ref "planet", ref "shader_planet", ref "#06102b", ref "#67e8f9");
+  std::three::rotation(ref "planet", own 0.28, own 0.0, own -0.22);
+  std::three::mesh(ref "ring", ref "torus", ref "#38bdf8", own 2.35);
+  std::three::shade(ref "ring", ref "shader_shield", ref "#0b2447", ref "#7dd3fc");
+  std::three::rotation(ref "ring", own 1.28, own 0.18, own 0.0);
+  std::three::particles(ref "field", own 60000, own 2027, ref "#7dd3fc", own 2.8);
+  std::three::trajectory(ref "field", ref "shader_ring_x", ref "shader_ring_y", ref "shader_ring_z");
+  std::three::rotation(ref "field", own 0.34, own 0.0, own -0.14);
+  std::three::mesh(ref "sat0", ref "crystal", ref "#34d399", own 0.18);
+  std::three::material(ref "sat0", own 0.4, own 0.2, own 3.2);
+  std::three::spin(ref "sat0", own 1.4, own 2.1, own 0.7);
+  std::three::mesh(ref "sat1", ref "crystal", ref "#fbbf24", own 0.18);
+  std::three::material(ref "sat1", own 0.4, own 0.2, own 3.2);
+  std::three::spin(ref "sat1", own 0.9, own 1.8, own 1.2);
+  std::three::mesh(ref "sat2", ref "crystal", ref "#f472b6", own 0.18);
+  std::three::material(ref "sat2", own 0.4, own 0.2, own 3.2);
+  std::three::spin(ref "sat2", own 1.6, own 1.2, own 1.5);
+}
+
+fn pulse_scan() -> void !dom {
+  pulse = 1.0;
+  if ((sync_pct < 100.0)) {
+    sync_pct = std::math::min(own 100.0, own (sync_pct + 4.0));
+  }
+  if (sound) {
+    std::audio::unlock();
+    std::audio::volume(own 0.55);
+    std::audio::tone(own 392.0, own 0.14, own 0.2, own -0.3);
+    std::audio::tone(own 587.3, own 0.22, own 0.2, own 0.3);
+  }
+}
+
+fn toggle_sound() -> void !dom {
+  sound = !sound;
+  std::audio::mute(own !sound);
+}
+
+fn set_draft(v: ref str) -> void !dom {
+  mission_draft = v;
+}
+
+async fn authenticate() -> void !async {
+  let res: Result<str, str> = await std::web::fetch_post(ref "/api/login", ref "{}", ref "application/json");
+  match (ref res) {
+    Ok(body: ref str) => {
+      match (ref std::json::get_str(ref body, ref "commander")) {
+        Some(c: ref str) => {
+          commander = c;
+          pulse_scan();
+        }
+        None => {
+          commander = "INVALID RESPONSE";
+        }
+      }
+    }
+    Err(_e: ref str) => {
+      commander = "OFFLINE DEMO";
+      pulse_scan();
+    }
+  }
+}
+
+async fn sync_db() -> void !async {
+  let res: Result<str, str> = await std::web::fetch_get(ref "/api/missions");
+  match (ref res) {
+    Ok(body: ref str) => {
+      let n: int = std::json::array_len(ref body, ref "");
+      mission_count = n;
+      latest_mission = "None";
+      if ((n > 0)) {
+        match (ref std::json::get_str(ref body, ref "0.name")) {
+          Some(name: ref str) => {
+            latest_mission = name;
+          }
+          None => {
+            latest_mission = "SYNCED";
+          }
+        }
+      }
+    }
+    Err(_e: ref str) => {
+      pulse = 0.5;
+    }
+  }
+}
+
+async fn launch_mission() -> void !async {
+  let clean: str = mission_draft.trim();
+  if (((clean.len() > 0) && !saving)) {
+    saving = true;
+    notice = "Saving...";
+    let escaped: str = clean.replace(ref "\\", ref "\\\\").replace(ref "\"", ref "\\\"").replace(ref "\t", ref "\\t");
+    let payload: str = ["{\"name\":\"", escaped, "\"}"].join(ref "");
+    let result: Result<str, str> = await std::web::fetch_post(ref "/api/missions", ref payload, ref "application/json");
+    match (ref result) {
+      Ok(_reply: ref str) => {
+        if ((mission_draft.trim() == clean)) {
+          mission_draft = "";
+        }
+        notice = "Mission saved.";
+        mission_count += 1;
+        pulse_scan();
+        await sync_db();
+      }
+      Err(_reason: ref str) => {
+        notice = "Save failed. Check the server and retry.";
+      }
+    }
+    saving = false;
+  }
+}
+
+fn on_frame(now_ms: ref int, elapsed_ms: ref float, dt: ref float) -> bool !dom {
+  sim_t += dt;
+  pulse = std::math::max(own 0.0, own (pulse - (dt * 0.9)));
+  std::three::rotation(ref "planet", own 0.28, own (sim_t * 0.18), own -0.22);
+  std::three::sample(ref "planet", own sim_t, own pulse);
+  std::three::sample(ref "ring", own sim_t, own pulse);
+  std::three::sample(ref "field", own sim_t, own pulse);
+  let a0: float = (sim_t * 0.85);
+  std::three::position(ref "sat0", own (std::math::cos(own a0) * 2.9), own (std::math::sin(own (a0 * 1.4)) * 0.9), own (std::math::sin(own a0) * 2.9));
+  let a1: float = ((sim_t * 0.62) + 2.1);
+  std::three::position(ref "sat1", own (std::math::cos(own a1) * 3.5), own (std::math::cos(own (a1 * 1.2)) * 1.1), own (std::math::sin(own a1) * 3.5));
+  let a2: float = ((sim_t * 0.48) + 4.2);
+  std::three::position(ref "sat2", own (std::math::cos(own a2) * 4.1), own (std::math::sin(own (a2 * 0.9)) * 1.3), own (std::math::sin(own a2) * 4.1));
+  let px: float = ((std::web::pointer_x() - 0.5) * 1.8);
+  let py: float = ((0.5 - std::web::pointer_y()) * 1.1);
+  std::three::camera(own px, own (2.0 + py), own (8.8 - (pulse * 0.6)));
+  std::three::look_at(own 0.0, own 0.0, own 0.0);
+  return false;
+}
+
+fn on_dispose() -> void !dom {
+  std::audio::stop();
+  std::three::clear();
+}
+
+view CommandPanel(title: ref str, badge: ref str, tone: ref str) !dom {
+  el section(class="glass p-5 flex flex-col gap-3") {
+    el div(class="flex items-center justify-between gap-2") {
+      el h2(class="text-sm uppercase tracking-wider font-bold text-slate-200") {
+        text(title);
+      }
+      render ui_badge(ref badge, ref tone);
+    }
+    slot();
+  }
+}
+
+view app() !dom {
+  el div(class="chrome") {
+    el header(class="glass px-6 py-4 flex items-center justify-between flex-wrap gap-4") {
+      el div(class="flex items-center gap-4") {
+        el div() {
+          el p(class="text-xs uppercase tracking-widest text-cyan-400 font-bold") {
+            text("DYRO v1.3 FRONTIER  ·  3D GPU + FULL-STACK SQL + AUTH");
+          }
+          el h1(class="text-2xl font-black tracking-tight text-white") {
+            text("CHRONOS ORBITAL COMMAND");
+          }
+        }
+        render ui_badge(ref commander, ref "emerald");
+      }
+      el div(class="flex items-center gap-2") {
+        el button(class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold px-4 py-2 rounded-lg cursor-pointer hover:scale-105 transition text-xs uppercase tracking-wider", on_click=authenticate) {
+          text("Demo login");
+        }
+        el button(class="bg-slate-800 border border-slate-700 text-cyan-300 font-bold px-4 py-2 rounded-lg cursor-pointer hover:bg-slate-700 text-xs uppercase tracking-wider", on_click=pulse_scan) {
+          text("Pulse Scan");
+        }
+        el button(class="bg-slate-800 border border-slate-700 text-slate-200 font-bold px-4 py-2 rounded-lg cursor-pointer hover:bg-slate-700 text-xs uppercase tracking-wider", on_click=sync_db) {
+          text("Sync DB");
+        }
+        el button(class="bg-slate-900 border border-slate-700 text-slate-300 font-bold px-3 py-2 rounded-lg cursor-pointer text-xs uppercase", on_click=toggle_sound) {
+          if (sound) {
+            text("Audio: On");
+          } else {
+            text("Muted");
+          }
+        }
+      }
+    }
+    el div(class="grid grid-cols-1 lg:grid-cols-3 gap-6 my-6 items-end") {
+      render CommandPanel(ref "Signal Telemetry (Native SVG)", ref "60K GPU", ref "cyan") {
+        render ui_bar_chart(ref signal_bars, ref signal_labels, ref "#22d3ee");
+        render ui_sparkline(ref signal_bars, ref "#34d399");
+        el div(class="flex flex-col gap-1") {
+          el span(class="text-xs text-slate-400 font-semibold") {
+            text("Orbital Array Synchronization");
+          }
+          render ui_progress(own sync_pct, own 100.0, ref "emerald");
+        }
+      }
+      el div() {
+        text("");
+      }
+      render CommandPanel(ref "Mission Dispatch (Live SQL)", ref "PERSISTENT", ref "amber") {
+        el div(class="grid grid-cols-2 gap-3") {
+          el div(class="p-3 rounded-xl bg-slate-950 border border-slate-800") {
+            el p(class="text-xs text-slate-400 uppercase font-bold") {
+              text("Missions");
+            }
+            el p(class="text-2xl font-black text-cyan-400") {
+              text(mission_count);
+            }
+          }
+          el div(class="p-3 rounded-xl bg-slate-950 border border-slate-800") {
+            el p(class="text-xs text-slate-400 uppercase font-bold") {
+              text("First by name");
+            }
+            el p(class="text-xs font-bold text-emerald-400 mt-2 truncate") {
+              text(latest_mission);
+            }
+          }
+        }
+        el form(class="flex gap-2 mt-1", on_submit=launch_mission) {
+          el input(class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white", value=mission_draft, placeholder="Mission callsign...", on_input=set_draft) {}
+          el button(class="bg-emerald-500 text-slate-950 font-bold px-4 py-2 rounded-lg cursor-pointer hover:bg-emerald-400 text-xs uppercase") {
+            text("Launch");
+          }
+        }
+        el p(class="text-xs text-slate-400") {
+          text(notice);
+        }
+      }
+    }
+    el footer(class="glass px-5 py-3 flex items-center justify-between text-xs text-slate-400") {
+      el span() {
+        text("100% Dyro (.dyh <-> Core IR <-> .dya) · Zero hand-written JS or GLSL · Press Ctrl+Shift+D for Dyro DevTools");
+      }
+      if (!gpu) {
+        el span(class="text-rose-400 font-bold") {
+          text("WebGL 2 Unavailable");
+        }
+      } else {
+        el span(class="text-cyan-400 font-bold") {
+          text("WebGL 2 Active · 60,000 GPU Particles");
+        }
+      }
+    }
+  }
+}

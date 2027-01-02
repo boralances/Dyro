@@ -1,8 +1,8 @@
-# Browser runtime ABI 1
+# Browser runtime ABI 2
 
 Run `dyro --version` and `dyro capabilities --json --probe`. The probe compiles a small standalone HTML page. The installed build tools, compiled targets and probe result are separate fields. An unmeasured device or build is reported as null. MCP exposes the non-building report through `dyro_capabilities`.
 
-Use `dyro check app.dyh --target html --json` or `dyro check app.dya --target wasm --json`. The check and build share lowering validation. WEB001 covers unsupported constructs including match, maps, closures and unsupported methods. WEB002 rejects blocking sleep. WEB003 describes invalid lifecycle parameters and results. Target validation complements the source checker. Rust compilation and browser testing remain necessary.
+Use `dyro check app.dyh --target html --json` or `dyro check app.dya --target wasm --json`. The check and build share lowering validation. WEB001 covers unsupported constructs and methods outside the supported browser subset. WEB002 rejects blocking sleep. WEB003 describes invalid lifecycle parameters and results. Target validation complements the source checker. Rust compilation and browser testing remain necessary.
 
 ## Frame callbacks
 
