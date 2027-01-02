@@ -20,7 +20,7 @@ Run `dyro studio` and visit http://127.0.0.1:3456/. Choose a sample, edit either
 
 ## VS Code
 
-Use **Extensions → Install from VSIX** for the Windows package or run `code --install-extension release/dyro-0.8.1-win32-x64.vsix`. In this checkout the launcher **Open Dyro in VS Code.cmd** creates or reuses a separate local profile under target. That profile does not inherit your regular extensions.
+Use **Extensions → Install from VSIX** for the Windows package or run `code --install-extension release/dyro-0.9.1-win32-x64.vsix`. In this checkout the launcher **Open Dyro in VS Code.cmd** creates or reuses a separate local profile under target. That profile does not inherit your regular extensions.
 
 Open a trusted workspace and a saved source file. The extension launches its bundled compiler with lsp. For another compiler, put an absolute path in user settings, for example:
 
@@ -51,3 +51,15 @@ Example tools/call after initialization:
 ```
 
 Check ok before reading any success fields. To verify losslessness, collect the original IR, project twice using each returned view, and compare all three IR dumps. Format again to check idempotence. Run only trusted native source. The execution timeout is five seconds and does not sandbox file access.
+
+## Check the same program in an editor and an agent
+
+Use **Dyro: Verify Both Views** in a trusted VS Code folder. The command saves the current source and runs the CLI with --roundtrip. When the current file is the package entry, it checks the project's declared target.
+
+For a single in-memory source, send these arguments to dyro_check on the new MCP server.
+
+~~~json
+{"view":"dyh","code":"fn main():\n    print(1)\n","target":"native","roundtrip":true}
+~~~
+
+Omit target to perform a portable source check. For local multi-file imports use the CLI from the project root. Restart the MCP host after switching compiler paths to refresh its tool schemas.

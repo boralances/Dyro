@@ -49,6 +49,12 @@ The `!io` effect marks the function as performing I/O. The `ref` argument lets `
 
 </details>
 
+## Verify both views
+
+Use **Dyro: Verify Both Views** in VS Code or run **dyro check --roundtrip** from a project root. Dyro validates the declared build target and rechecks both generated representations of every imported module. It compares typed programs and verifies that formatting stabilizes without rewriting your files.
+
+[CLI reference](docs/cli.md) | [MCP and editor setup](docs/tooling.md)
+
 ## Run your first program
 
 From the repository root, build with stable Rust and a native linker. These PowerShell commands check the [sum of even numbers](examples/sum_even.dyh), convert it to AI View and run the result.
@@ -56,7 +62,7 @@ From the repository root, build with stable Rust and a native linker. These Powe
 ```powershell
 cargo build --release
 $dyro = ".\target\release\dyro.exe"
-& $dyro check examples/sum_even.dyh
+& $dyro check examples/sum_even.dyh --roundtrip
 & $dyro convert examples/sum_even.dyh -o target/sum_even.dya
 & $dyro run target/sum_even.dya
 ```

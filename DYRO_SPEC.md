@@ -138,3 +138,6 @@ view app() !dom {
 - When std::three::simulation_supported() returns true, simulate(particleId, shader) installs a kernel with eight float inputs (u,v,dt,amount,x,y,z,brightness). Return [newX,newY,newZ,newBrightness]. step(particleId,dt,amount) swaps GPU buffers. reset(particleId) restores the seed. See examples/projects/tide/views/main.dya.
 - std::web exposes pointer_x() and pointer_y() -> float, key_down(code) and reduced_motion() -> bool, fullscreen(enter:bool) and title(value).
 - std::audio exposes unlock(), clock() -> float, load(id, base64), ready(id) -> bool, bus(id, gain), level(id) -> float, play(id, bus, when, offset, gain, pan, repeat:bool), cancel(id), release(id) and speak(words, rate). Times are audio-context seconds. See docs/gpu.md for restrictions.
+## Program verification
+
+Use dyro_check with view and code. Optional target selects native, wasm, html, static or unreal. Optional roundtrip (boolean) checks canonical formatting and typed IR equality for both views without writing or executing user code. Omit target for a source-only check. Use dyro check --roundtrip --json from a project root to resolve on-disk imports and validate the manifest target. CLI001 denotes invalid options, PROJECT001 a project configuration failure, TARGET001 an unknown target and VIEW001 a projection mismatch.

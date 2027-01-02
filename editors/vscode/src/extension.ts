@@ -200,6 +200,7 @@ export function activate(context: vscode.ExtensionContext) {
       ["$(arrow-swap) Toggle Human/AI View", "dyro.toggleView"],
       ["$(symbol-keyword) Format Document", "editor.action.formatDocument"],
       ["$(check) Check", "dyro.check"],
+      ["$(verified) Verify Both Views", "dyro.verify"],
       ["$(play) Run", "dyro.run"],
       ["$(open-preview) Preview in Browser", "dyro.previewWeb"],
       ["$(export) Export HTML", "dyro.exportHtml"],
@@ -269,7 +270,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
   }
 
-  for (const action of ["check", "run", "build", "test", "previewWeb", "exportHtml"]) {
+  for (const action of ["check", "verify", "run", "build", "test", "previewWeb", "exportHtml"]) {
     command(action, async doc => {
       if (doc.isDirty && !(await doc.save())) return;
       const file = doc.uri.fsPath;
@@ -278,8 +279,9 @@ export function activate(context: vscode.ExtensionContext) {
           (action === "run" && ["html", "wasm"].includes(target))) {
         return html(doc, action !== "exportHtml");
       }
-      const args = action === "test" ? [action, file] : [action, ...inputs];
-      if (action === "check" && target) args.push("--target", target);
+      const args = action === "verify" ? ["check", ...inputs, "--roundtrip"] :
+        action === "test" ? [action, file] : [action, ...inputs];
+      if ((action === "check" || action === "verify") && target) args.push("--target", target);
       const execution = new vscode.ProcessExecution(binary, args, { cwd });
       const task = new vscode.Task({ type: "dyro", action, file },
         vscode.workspace.getWorkspaceFolder(doc.uri) || vscode.TaskScope.Workspace,

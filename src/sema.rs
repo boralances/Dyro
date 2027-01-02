@@ -2799,7 +2799,7 @@ impl Analyzer {
                             "E0102",
                             format!("undefined variable `{}`", name),
                             expr.span,
-                            None,
+                            crate::diag::name_hint(name, scopes.iter().flat_map(|scope|scope.keys())).as_deref(),
                         );
                         return None;
                     }
@@ -4194,7 +4194,7 @@ impl Analyzer {
                     "E0102",
                     format!("undefined function `{}`", callee),
                     span,
-                    None,
+                    crate::diag::name_hint(callee, self.fns.keys()).as_deref(),
                 );
                 return None;
             }

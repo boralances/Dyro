@@ -11,6 +11,7 @@ pub mod media;
 pub mod mcp;
 pub mod sema;
 pub mod studio;
+pub mod validation;
 
 use std::path::Path;
 

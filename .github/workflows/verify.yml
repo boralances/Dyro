@@ -18,11 +18,22 @@ jobs:
           node scripts/check-docs.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked
+      - name: Verify tracked Dyro examples
+        shell: pwsh
+        run: |
+          $sources = git ls-files -- 'examples/*.dyh' 'examples/*.dya'
+          if (!$sources) { throw "No example sources found" }
+          foreach ($source in $sources) {
+            & ./target/debug/dyro.exe check $source --roundtrip
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Build and self-test Windows Studio
         run: .\scripts\build-studio.cmd
       - name: Package the VS Code extension
         run: |
           npm.cmd ci --prefix editors/vscode
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm.cmd test --prefix editors/vscode
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node scripts/package-vscode.cjs
       - uses: actions/upload-artifact@v4

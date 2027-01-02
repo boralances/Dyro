@@ -143,3 +143,13 @@ test("browser completions use compiler modes only in AI view",async t=>{
   d.languageId="dyro-ai";
   assert.equal((await read()).insertText.value,'tile(ref "id", own x, own y)');
 });
+
+test("verify both views checks the manifest entry and explicit files",async t=>{
+  const h=setup(t),root=path.resolve(__dirname,"../../../examples/projects/tide");
+  h.workspace.getWorkspaceFolder=()=>({uri:{fsPath:root}});
+  await h.run(h.doc(path.join(root,"src/main.dyh")),"verify");
+  assert.deepEqual([...h.calls.pop().execution.args],["check","--roundtrip","--target","html"]);
+  const ai=h.doc(path.join(root,"views/main.dya"));
+  await h.run(ai,"verify");
+  assert.deepEqual([...h.calls.pop().execution.args],["check",ai.uri.fsPath,"--roundtrip"]);
+});

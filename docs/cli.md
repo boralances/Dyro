@@ -44,6 +44,21 @@ Use the generated manifest as the starting point. Project lookup walks up parent
 | `dyro studio --port 3456` | Start the browser editor on loopback |
 | `dyro mcp`, `dyro lsp` | Start a stdio server for a client |
 
+## Check a release candidate
+
+Run the first command from the directory containing dyro.toml. The compiler checks the declared entry and target, then verifies both source views for the whole import graph. The second command selects a target explicitly for a single entry.
+
+~~~sh
+dyro check --roundtrip --json
+dyro check app.dya --target html --roundtrip
+~~~
+
+A file check without a target remains portable. Project checks use the manifest target unless you supply an override. Target validation checks compiler constraints. A successful check still needs a real build and runtime tests.
+
+The round-trip option re-parses both projections, compares their typed programs and checks that each formatter stabilizes. It never writes files. VIEW001 identifies a projection failure. CLI001 identifies invalid check options, PROJECT001 reports project loading failures and TARGET001 reports an unknown target. An explicit path containing no Dyro files fails with CLI002 for fmt and test.
+
+Directory formatting validates every selected file before writing changes. It skips nested symlinks. A disk write failure can still leave some files formatted. Use dyro fmt --check in CI.
+
 ## Testing a Dyro project
 
 Create a file named `arithmetic.dyh` with the following contents.

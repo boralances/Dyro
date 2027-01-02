@@ -63,7 +63,9 @@ fn mcp_handshake_tools_and_spec_resource() {
         .and_then(|r| r.get("tools"))
         .and_then(|t| t.as_array())
         .unwrap();
-    assert!(tool_arr.iter().any(|t|t.get("name").and_then(|n|n.as_str())==Some("dyro_capabilities")));
+    assert!(tool_arr
+        .iter()
+        .any(|t| t.get("name").and_then(|n| n.as_str()) == Some("dyro_capabilities")));
     assert!(tool_arr.len() >= 6);
 
     // 3. tools/call: dyro_check (valid .dyh)
@@ -81,6 +83,29 @@ fn mcp_handshake_tools_and_spec_resource() {
         .and_then(|v| v.as_str())
         .unwrap();
     assert!(chk_ok_text.contains("\"ok\":true"));
+
+    for (options, expected) in [
+        (r#""target":"html""#, "WEB001"),
+        (r#""target":"native","roundtrip":true"#, "\"ok\":true"),
+        (r#""roundtrip":"false""#, "CLI001"),
+        (r#""target":"bogus""#, "TARGET001"),
+    ] {
+        let msg=r#"{"jsonrpc":"2.0","id":37,"method":"tools/call","params":{"name":"dyro_check","arguments":{"view":"dyh","code":"fn main():\n    print(1)\n",OPTIONS}}}"#.replace("OPTIONS",options);
+        send_line(&mut stdin, &msg);
+        let reply = parse_json(&read_line(&mut stdout)).unwrap();
+        let text = reply
+            .get("result")
+            .unwrap()
+            .get("content")
+            .unwrap()
+            .as_array()
+            .unwrap()[0]
+            .get("text")
+            .unwrap()
+            .as_str()
+            .unwrap();
+        assert!(text.contains(expected), "{text}");
+    }
 
     // 4. tools/call: dyro_check (broken .dya -> E0106)
     send_line(

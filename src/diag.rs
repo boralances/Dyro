@@ -146,3 +146,44 @@ pub fn format_json_report(ok: bool, diags: &[Diagnostic]) -> String {
     out.push_str("]}");
     out
 }
+
+/// Restrict typo hints to one edit in the same namespace. Never guess between
+/// equally plausible symbols or let hash-map traversal order affect a hint.
+pub(crate) fn name_hint<'a>(name: &str, names: impl Iterator<Item = &'a String>) -> Option<String> {
+    let split = |s: &'a str| s.rsplit_once("::").unwrap_or(("", s));
+    let (scope, tail) = name.rsplit_once("::").unwrap_or(("", name));
+    if tail.len() < 3 || tail.len() > 128 || !tail.is_ascii() {
+        return None;
+    }
+    let mut best: Option<&str> = None;
+    for candidate in names {
+        let (prefix, word) = split(candidate);
+        if prefix != scope || !word.is_ascii() || !one_edit(tail.as_bytes(), word.as_bytes()) {
+            continue;
+        }
+        if best.is_some_and(|old| old != candidate) {
+            return None;
+        }
+        best = Some(candidate);
+    }
+    best.map(|suggestion| format!("Did you mean '{suggestion}'?"))
+}
+
+fn one_edit(a: &[u8], b: &[u8]) -> bool {
+    if a.len().abs_diff(b.len()) > 1 {
+        return false;
+    }
+    let i = a.iter().zip(b).take_while(|(x, y)| x == y).count();
+    if a.len() < b.len() {
+        return a[i..] == b[i + 1..];
+    }
+    if b.len() < a.len() {
+        return b[i..] == a[i + 1..];
+    }
+    i < a.len()
+        && (a[i + 1..] == b[i + 1..]
+            || (i + 1 < a.len()
+                && a[i] == b[i + 1]
+                && b[i] == a[i + 1]
+                && a[i + 2..] == b[i + 2..]))
+}

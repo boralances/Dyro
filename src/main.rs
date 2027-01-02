@@ -1,3 +1,4 @@
+use dyro::validation::validate_target;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -5,8 +6,8 @@ use std::process::{self, Command};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dyro::backend::{
-    build_with_cargo, compile_to_native, emit_rust_program, emit_rust_test_harness,
-    emit_wasm_rust, generate_cargo_project, generate_wasm_cargo_project,
+    build_with_cargo, compile_to_native, emit_rust_program, emit_rust_test_harness, emit_wasm_rust,
+    generate_cargo_project, generate_wasm_cargo_project,
 };
 use dyro::diag::{format_json_report, Diagnostic};
 use dyro::frontend::{dya, dyh};
@@ -16,7 +17,7 @@ use dyro::{convert_source, View};
 
 fn usage() {
     eprintln!(
-        "Dyro v0.8 — Dual-Representation Programming Language\n\n\
+        "Dyro v{version} — Dual-Representation Programming Language\n\n\
          USAGE:\n\
            dyro new     <name> [--template cli|web|game|orbit|unreal] [--view dyh|dya]\n\
            dyro add     <crate[@ver]> [--version <ver>] [--features <f1,f2>]\n\
@@ -28,10 +29,10 @@ fn usage() {
            dyro studio  [--port <port>] (Launch local dual-pane IDE)\n\
            dyro convert <input.dyh|.dya> [-o <output>]\n\
            dyro capabilities [--json] [--probe]\n\
-           dyro check   [<input.dyh|.dya>] [--target native|wasm|html|static|unreal] [--json]\n\
+           dyro check   [<input.dyh|.dya>] [--target native|wasm|html|static|unreal] [--roundtrip] [--json]\n\
            dyro build   [<input.dyh|.dya>] [--target native|wasm|html|static|unreal] [-o <output>] [--dev] [--emit-rs] [--emit-cargo <dir>]\n\
            dyro run     [<input.dyh|.dya>] [-- <args>...]\n\
-           dyro ir      <input.dyh|.dya>"
+           dyro ir      <input.dyh|.dya>", version=env!("CARGO_PKG_VERSION")
     );
 }
 
@@ -68,7 +69,9 @@ fn main() {
     }
 
     match args[1].as_str() {
-        "--version" | "version" | "-V" => println!("dyro {} (browser ABI 2)", env!("CARGO_PKG_VERSION")),
+        "--version" | "version" | "-V" => {
+            println!("dyro {} (browser ABI 2)", env!("CARGO_PKG_VERSION"))
+        }
         "capabilities" => capabilities(&args[2..]),
         "new" => cmd_new(&args[2..]),
         "add" => cmd_add(&args[2..]),
@@ -215,10 +218,7 @@ fn cmd_new(args: &[String]) {
     }
     let _ = fs::write(root.join(".gitignore"), "/target\n/dist\n*.exe\n");
 
-    println!(
-        "Created Dyro {} project `{}` ({})",
-        template, name, entry
-    );
+    println!("Created Dyro {} project `{}` ({})", template, name, entry);
 }
 
 fn cmd_add(args: &[String]) {
@@ -228,10 +228,7 @@ fn cmd_add(args: &[String]) {
     }
     let raw_spec = &args[0];
     let (mut crate_name, mut version) = if let Some(at) = raw_spec.find('@') {
-        (
-            raw_spec[..at].to_string(),
-            raw_spec[at + 1..].to_string(),
-        )
+        (raw_spec[..at].to_string(), raw_spec[at + 1..].to_string())
     } else {
         (raw_spec.clone(), "*".to_string())
     };
@@ -290,11 +287,13 @@ fn collect_dyro_files(path: &Path, out: &mut Vec<PathBuf>) {
         }
     } else if path.is_dir() {
         if let Ok(entries) = fs::read_dir(path) {
-            let mut paths: Vec<PathBuf> = entries
-                .filter_map(|e| e.ok().map(|x| x.path()))
-                .collect();
+            let mut paths: Vec<PathBuf> =
+                entries.filter_map(|e| e.ok().map(|x| x.path())).collect();
             paths.sort();
             for p in paths {
+                if p.is_symlink() {
+                    continue;
+                }
                 collect_dyro_files(&p, out);
             }
         }
@@ -318,6 +317,13 @@ fn cmd_fmt(args: &[String]) {
     let mut files = Vec::new();
     if let Some(p) = target_path {
         collect_dyro_files(&p, &mut files);
+        if files.is_empty() {
+            eprintln!(
+                "error[CLI002]: no readable Dyro source files at {}",
+                p.display()
+            );
+            process::exit(1);
+        }
     } else {
         match load_cwd_manifest() {
             Ok((cwd, _)) => {
@@ -331,6 +337,8 @@ fn cmd_fmt(args: &[String]) {
         }
     }
 
+    // Finish checking the entire set before the first write.
+    let mut pending = Vec::new();
     let mut dirty = false;
     for file in files {
         let view = match detect_view(&file) {
@@ -359,10 +367,15 @@ fn cmd_fmt(args: &[String]) {
             dirty = true;
             if check_only {
                 eprintln!("unformatted: {}", file.display());
-            } else if let Err(e) = fs::write(&file, &formatted) {
-                eprintln!("error: failed to write `{}`: {}", file.display(), e);
-                process::exit(1);
+            } else {
+                pending.push((file, formatted));
             }
+        }
+    }
+    for (file, formatted) in pending {
+        if let Err(error) = fs::write(&file, formatted) {
+            eprintln!("error: failed to write {}: {error}", file.display());
+            process::exit(1);
         }
     }
 
@@ -405,6 +418,19 @@ fn cmd_test(args: &[String]) {
     let mut files = Vec::new();
     if let Some(p) = target_path {
         collect_dyro_files(&p, &mut files);
+        if files.is_empty() {
+            let error = Diagnostic::error(
+                "CLI002",
+                format!("no readable Dyro source files at {}", p.display()),
+                dyro::diag::Span::point(1, 1),
+            );
+            if json_mode {
+                println!("{}", format_json_report(false, &[error]));
+            } else {
+                print_diags(&[error]);
+            }
+            process::exit(1);
+        }
     } else {
         match load_cwd_manifest() {
             Ok((cwd, _)) => {
@@ -591,79 +617,95 @@ fn cmd_convert(args: &[String]) {
 
 fn capabilities(args: &[String]) {
     let mut probe = "null";
-    if args.iter().any(|a|a=="--probe") {
-        let dir=env::temp_dir().join(format!("dyro-probe-{}-{}",process::id(),SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+    if args.iter().any(|a| a == "--probe") {
+        let dir = env::temp_dir().join(format!(
+            "dyro-probe-{}-{}",
+            process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
         fs::create_dir(&dir).expect("create HTML probe directory");
-        let src=dir.join("probe.dyh");
-        let output=dir.join("probe.html");
-        fs::write(&src,"view app():\n    text(\"ready\")\n").unwrap();
-        let p=load_program_from_file(&src).unwrap();
-        let test=dyro::backend::html::build(&p,"probe",&output);
-        if let Err(e)=&test {eprintln!("{e}");}
-        probe=if test.is_ok() && fs::read_to_string(&output).is_ok_and(|s|s.contains("module_or_path:bytes")){"true"}else{"false"};
-        let _=fs::remove_dir_all(dir);
+        let src = dir.join("probe.dyh");
+        let output = dir.join("probe.html");
+        fs::write(&src, "view app():\n    text(\"ready\")\n").unwrap();
+        let p = load_program_from_file(&src).unwrap();
+        let test = dyro::backend::html::build(&p, "probe", &output);
+        if let Err(e) = &test {
+            eprintln!("{e}");
+        }
+        probe = if test.is_ok()
+            && fs::read_to_string(&output).is_ok_and(|s| s.contains("module_or_path:bytes"))
+        {
+            "true"
+        } else {
+            "false"
+        };
+        let _ = fs::remove_dir_all(dir);
     }
-    println!("{}",dyro::media::capabilities(probe=="true",probe!="null"));
-    if probe=="false"{process::exit(1)}
-}
-
-fn validate_target(p:&dyro::loader::Program, target:&str, path:&Path) -> Result<(),Vec<Diagnostic>> {
-    use dyro::diag::Span;
-    let result = match target {
-        "wasm" | "html" | "static" => dyro::backend::wasm::checked_source(p).and_then(|_|{
-            if (target=="html" || target=="static") && p.entry.views.is_empty() {
-                Err(Diagnostic::error("WEB001","HTML export requires a web view",Span::default()).with_hint("Try dyro new demo --template web"))
-            } else { Ok(()) }
-        }),
-        "native" if p.entry.uses_browser_media()=>Err(Diagnostic::error("WEB004","browser media requires --target wasm or html",Span::default())),
-        "native"=>Ok(()),
-        "unreal"=>dyro::backend::unreal::generate(p).map(|_|()).map_err(|e|Diagnostic::error("UE001",e,Span::default())),
-        _=>Err(Diagnostic::error("TARGET001",format!("unknown target {target}"),Span::default())),
-    };
-    result.map_err(|mut d|{
-        d.file=Some(path.display().to_string());
-        d.message=format!("[{target}] {}",d.message);
-        vec![d]
-    })
+    println!(
+        "{}",
+        dyro::media::capabilities(probe == "true", probe != "null")
+    );
+    if probe == "false" {
+        process::exit(1)
+    }
 }
 
 fn cmd_check(args: &[String]) {
-    let mut input: Option<PathBuf> = None;
-    let mut json_mode = false;
-    let mut target = None;
-    let mut it=args.iter();
-    while let Some(arg)=it.next() {
-        match arg.as_str() {
-            "--json"=>json_mode=true,
-            "--target"=>target=Some(it.next().unwrap_or_else(||{eprintln!("missing --target value");process::exit(1)})),
-            _ if input.is_none()=>input=Some(PathBuf::from(arg)),
-            _=>{eprintln!("unexpected argument {arg}");process::exit(1)}
-        }
-    }
-    let input = match input {
-        Some(p) => p,
-        None => match load_cwd_manifest() {
-            Ok((cwd, m)) => cwd.join(&m.package.entry),
-            Err(e) => {
-                eprintln!("error: {}", e);
-                process::exit(1);
-            }
-        },
+    use dyro::diag::Span;
+    let json = args.iter().any(|a| a == "--json");
+    let invalid = |msg: String| {
+        vec![Diagnostic::error("CLI001", msg, Span::point(1, 1))
+            .with_hint("dyro check [file] [--target TARGET] [--roundtrip] [--json]")]
     };
-
-    match load_program_from_file(&input).and_then(|p|match target {
-        Some(t)=>validate_target(&p,t,&input),
-        None=>Ok(())
-    }) {
-        Ok(_) => {
-            if json_mode {
-                println!("{}", format_json_report(true, &[]));
-            } else {
-                println!("ok: {}", input.display());
+    let check = || -> Result<PathBuf, Vec<Diagnostic>> {
+        let mut input = None;
+        let mut target = None;
+        let mut verify = false;
+        let mut it = args.iter();
+        while let Some(arg) = it.next() {
+            match arg.as_str() {
+                "--json" => (),
+                "--roundtrip" => verify = true,
+                "--target" if target.is_none() => {
+                    target = Some(
+                        it.next()
+                            .filter(|t| !t.starts_with('-'))
+                            .ok_or_else(|| invalid("missing --target value".into()))?
+                            .clone(),
+                    )
+                }
+                _ if input.is_none() && !arg.starts_with('-') => input = Some(PathBuf::from(arg)),
+                _ => return Err(invalid(format!("unexpected argument {arg}"))),
             }
         }
+        let path = match input {
+            Some(path) => path,
+            None => {
+                let (root, m) = load_cwd_manifest().map_err(|msg| {
+                    vec![Diagnostic::error("PROJECT001", msg, Span::point(1, 1))
+                        .with_file(Some("dyro.toml"))]
+                })?;
+                target.get_or_insert(m.package.target);
+                root.join(m.package.entry)
+            }
+        };
+        let program = load_program_from_file(&path)?;
+        if let Some(t) = target {
+            validate_target(&program, &t, &path)?;
+        }
+        if verify {
+            dyro::validation::roundtrip(&program, &path.to_string_lossy())?;
+        }
+        Ok(path)
+    };
+    match check() {
+        Ok(_) if json => println!("{}", format_json_report(true, &[])),
+        Ok(path) => println!("ok: {}", path.display()),
         Err(diags) => {
-            if json_mode {
+            if json {
                 println!("{}", format_json_report(false, &diags));
             } else {
                 print_diags(&diags);
@@ -739,8 +781,9 @@ fn cmd_build(args: &[String]) {
         }
     };
 
-    if matches!(target.as_str(),"wasm"|"html"|"static") {
-        if let Err(errors)=validate_target(&program,&target,&input_path) { print_diags(&errors);process::exit(1); }
+    if let Err(errors) = validate_target(&program, &target, &input_path) {
+        print_diags(&errors);
+        process::exit(1);
     }
     if target == "unreal" {
         if emit_rs || emit_cargo.is_some() {
@@ -796,7 +839,9 @@ fn cmd_build(args: &[String]) {
         }
         if target == "html" {
             let path = output.unwrap_or_else(|| PathBuf::from("index.html"));
-            if let Err(e) = dyro::backend::html::build_with_options(&program, &project_name, &path, dev_mode) {
+            if let Err(e) =
+                dyro::backend::html::build_with_options(&program, &project_name, &path, dev_mode)
+            {
                 eprintln!("error: {}", e);
                 process::exit(1);
             }
@@ -804,14 +849,16 @@ fn cmd_build(args: &[String]) {
             return;
         }
         let dist_dir = output.unwrap_or_else(|| PathBuf::from("dist"));
-        if let Err(e) = dyro::backend::wasm::build_wasm_with_options(&program, &project_name, &dist_dir, dev_mode) {
+        if let Err(e) = dyro::backend::wasm::build_wasm_with_options(
+            &program,
+            &project_name,
+            &dist_dir,
+            dev_mode,
+        ) {
             eprintln!("error: {}", e);
             process::exit(1);
         }
         return;
-    } else if target != "native" {
-        eprintln!("error: unknown target `{}` (expected native, wasm, html or unreal)", target);
-        process::exit(1);
     }
 
     if let Some(cargo_dir) = emit_cargo {
@@ -890,17 +937,18 @@ fn cmd_run(args: &[String]) {
         }
     };
 
+    if let Err(errors) = validate_target(&program, "native", &input) {
+        print_diags(&errors);
+        process::exit(1);
+    }
+
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let ext = if cfg!(windows) { ".exe" } else { "" };
-    let temp_bin = std::env::temp_dir().join(format!(
-        "dyro_run_{}_{}{}",
-        process::id(),
-        nanos,
-        ext
-    ));
+    let temp_bin =
+        std::env::temp_dir().join(format!("dyro_run_{}_{}{}", process::id(), nanos, ext));
 
     if let Err(e) = build_with_cargo(&program, &project_name, &temp_bin) {
         eprintln!("error: {}", e);

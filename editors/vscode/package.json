@@ -2,7 +2,7 @@
   "name": "dyro-vscode",
   "displayName": "Dyro",
   "description": "Dual-representation programming language (.dyh Human View <-> .dya AI View) with live LSP diagnostics, hover metadata, and instant dual-view projection.",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "publisher": "dyro",
   "engines": {
     "vscode": "^1.85.0"
@@ -119,6 +119,12 @@
         "title": "Dyro: Export HTML",
         "icon": "$(export)",
         "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
+      },
+      {
+        "command": "dyro.verify",
+        "title": "Dyro: Verify Both Views",
+        "icon": "$(verified)",
+        "enablement": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/"
       }
     ],
     "keybindings": [
@@ -186,6 +192,11 @@
         },
         {
           "command": "dyro.exportHtml",
+          "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
+          "group": "1_dyro"
+        },
+        {
+          "command": "dyro.verify",
           "when": "resourceScheme == file && editorLangId =~ /^dyro-(human|ai)$/",
           "group": "1_dyro"
         }

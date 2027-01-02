@@ -2,6 +2,10 @@
 
 Edit a Dyro program on the left and follow the other representation on the right. The Windows x64 VSIX bundles a local compiler. Opening a trusted folder and a saved `.dyh` or `.dya` file starts `dyro lsp`. No AI account or API key is required.
 
+## Verify a program
+
+Choose **Dyro: Verify Both Views** to save the active source and check the typed program through both formatters. The compiler verifies imported modules without overwriting either view. When editing a project entry, this command also checks its build target. The bundled compiler supports this command. Older custom compilers may lack the --roundtrip flag.
+
 ## Web projects
 
 Open a trusted project folder and its entry file. Build reads the nearest `dyro.toml` for the target and page metadata. Check validates the entry against that target. Run previews HTML and WASM entries as a standalone development page.

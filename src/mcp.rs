@@ -48,6 +48,36 @@ fn diags_to_json(diags: &[Diagnostic]) -> JsonValue {
 }
 
 fn tool_schema(name: &str, desc: &str) -> JsonValue {
+    let mut properties = vec![
+        (
+            "view".to_string(),
+            JsonValue::Object(vec![
+                ("type".to_string(), JsonValue::Str("string".to_string())),
+                (
+                    "enum".to_string(),
+                    JsonValue::Array(vec![
+                        JsonValue::Str("dyh".to_string()),
+                        JsonValue::Str("dya".to_string()),
+                    ]),
+                ),
+            ]),
+        ),
+        (
+            "code".to_string(),
+            JsonValue::Object(vec![(
+                "type".to_string(),
+                JsonValue::Str("string".to_string()),
+            )]),
+        ),
+    ];
+    if name == "dyro_check" {
+        properties.push((
+            "target".into(),
+            parse_json(r#"{"type":"string","enum":["native","wasm","html","static","unreal"]}"#)
+                .unwrap(),
+        ));
+        properties.push(("roundtrip".into(),parse_json(r#"{"type":"boolean","description":"Verify both canonical projections and typed IR equality."}"#).unwrap()));
+    }
     JsonValue::Object(vec![
         ("name".to_string(), JsonValue::Str(name.to_string())),
         ("description".to_string(), JsonValue::Str(desc.to_string())),
@@ -55,31 +85,7 @@ fn tool_schema(name: &str, desc: &str) -> JsonValue {
             "inputSchema".to_string(),
             JsonValue::Object(vec![
                 ("type".to_string(), JsonValue::Str("object".to_string())),
-                (
-                    "properties".to_string(),
-                    JsonValue::Object(vec![
-                        (
-                            "view".to_string(),
-                            JsonValue::Object(vec![
-                                ("type".to_string(), JsonValue::Str("string".to_string())),
-                                (
-                                    "enum".to_string(),
-                                    JsonValue::Array(vec![
-                                        JsonValue::Str("dyh".to_string()),
-                                        JsonValue::Str("dya".to_string()),
-                                    ]),
-                                ),
-                            ]),
-                        ),
-                        (
-                            "code".to_string(),
-                            JsonValue::Object(vec![(
-                                "type".to_string(),
-                                JsonValue::Str("string".to_string()),
-                            )]),
-                        ),
-                    ]),
-                ),
+                ("properties".to_string(), JsonValue::Object(properties)),
                 (
                     "required".to_string(),
                     JsonValue::Array(vec![
@@ -93,10 +99,34 @@ fn tool_schema(name: &str, desc: &str) -> JsonValue {
 }
 
 fn call_tool(name: &str, args: &JsonValue) -> (JsonValue, bool) {
-    if name=="dyro_capabilities" {
-        return (parse_json(&crate::media::capabilities(false,false)).expect("compiler capability JSON"),false);
+    if name == "dyro_capabilities" {
+        return (
+            parse_json(&crate::media::capabilities(false, false))
+                .expect("compiler capability JSON"),
+            false,
+        );
     }
-    let view_str = args.get("view").and_then(|v| v.as_str()).unwrap_or("dya");
+    let view_str = args.get("view").and_then(|v| v.as_str()).unwrap_or("");
+    let bad_input = |message: &str| {
+        let diag = Diagnostic::error("CLI001", message, crate::diag::Span::point(1, 1));
+        (
+            JsonValue::Object(vec![
+                ("ok".into(), JsonValue::Bool(false)),
+                ("diagnostics".into(), diags_to_json(&[diag])),
+            ]),
+            false,
+        )
+    };
+    if !matches!(view_str, "dyh" | "dya") || args.get("code").and_then(JsonValue::as_str).is_none()
+    {
+        return bad_input("Provide view (dyh or dya) and a source string in code.");
+    }
+    if name == "dyro_check"
+        && (!matches!(args.get("roundtrip"), None | Some(JsonValue::Bool(_)))
+            || !matches!(args.get("target"), None | Some(JsonValue::Str(_))))
+    {
+        return bad_input("Expected a string target and a boolean roundtrip option.");
+    }
     let code = args.get("code").and_then(|v| v.as_str()).unwrap_or("");
     let view = parse_view(view_str);
     let file_name = if view == View::Human {
@@ -106,7 +136,24 @@ fn call_tool(name: &str, args: &JsonValue) -> (JsonValue, bool) {
     };
 
     match name {
-        "dyro_check" => match compile_source_to_ir(code, view, Some(file_name)) {
+        "dyro_check" => match compile_source_to_ir(code, view, Some(file_name)).and_then(|entry| {
+            let program = crate::loader::Program {
+                entry,
+                modules: vec![],
+                extra_crates: vec![],
+            };
+            if let Some(target) = args.get("target").and_then(JsonValue::as_str) {
+                crate::validation::validate_target(
+                    &program,
+                    target,
+                    std::path::Path::new(file_name),
+                )?;
+            }
+            if matches!(args.get("roundtrip"), Some(JsonValue::Bool(true))) {
+                crate::validation::roundtrip(&program, file_name)?;
+            }
+            Ok(())
+        }) {
             Ok(_) => (
                 JsonValue::Object(vec![
                     ("ok".to_string(), JsonValue::Bool(true)),
@@ -210,7 +257,10 @@ fn call_tool(name: &str, args: &JsonValue) -> (JsonValue, bool) {
                         JsonValue::Object(vec![
                             ("ok".to_string(), JsonValue::Bool(false)),
                             ("stdout".to_string(), JsonValue::Str(String::new())),
-                            ("stderr".to_string(), JsonValue::Str("check failed".to_string())),
+                            (
+                                "stderr".to_string(),
+                                JsonValue::Str("check failed".to_string()),
+                            ),
                             ("compile_ms".to_string(), JsonValue::Num(0.0)),
                             ("run_ms".to_string(), JsonValue::Num(0.0)),
                             ("diagnostics".to_string(), diags_to_json(&diags)),
@@ -384,7 +434,10 @@ pub fn run_mcp_stdio() -> io::Result<()> {
                         "serverInfo".to_string(),
                         JsonValue::Object(vec![
                             ("name".to_string(), JsonValue::Str("dyro-mcp".to_string())),
-                            ("version".to_string(), JsonValue::Str(env!("CARGO_PKG_VERSION").to_string())),
+                            (
+                                "version".to_string(),
+                                JsonValue::Str(env!("CARGO_PKG_VERSION").to_string()),
+                            ),
                         ]),
                     ),
                 ]);
@@ -406,7 +459,7 @@ pub fn run_mcp_stdio() -> io::Result<()> {
                         parse_json(r#"{"name":"dyro_capabilities","description":"Discover compiler, browser ABI, media and installed build tools.","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}"#).unwrap(),
                         tool_schema(
                             "dyro_check",
-                            "Parse and type/borrow/effect-check Dyro (.dyh or .dya) code and return structured diagnostics.",
+                            "Parse and type/borrow/effect-check Dyro (.dyh or .dya) code with optional target validation and roundtrip verification. Return structured diagnostics.",
                         ),
                         tool_schema(
                             "dyro_project",
@@ -447,10 +500,7 @@ pub fn run_mcp_stdio() -> io::Result<()> {
                         "content".to_string(),
                         JsonValue::Array(vec![JsonValue::Object(vec![
                             ("type".to_string(), JsonValue::Str("text".to_string())),
-                            (
-                                "text".to_string(),
-                                JsonValue::Str(payload.to_json_string()),
-                            ),
+                            ("text".to_string(), JsonValue::Str(payload.to_json_string())),
                         ])]),
                     ),
                     ("isError".to_string(), JsonValue::Bool(is_err)),
